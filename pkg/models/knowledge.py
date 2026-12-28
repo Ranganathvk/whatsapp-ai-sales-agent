@@ -61,7 +61,9 @@ class KnowledgeItemResponse(BaseModel):
 
 
 class ParseRowError(BaseModel):
-    row_number: int = Field(ge=2, description="CSV data row (1-based file line; header is row 1)")
+    row_number: int = Field(
+        ge=1, description="1-based file line (1 = header row for file-level errors)"
+    )
     message: str = Field(min_length=1)
 
 
