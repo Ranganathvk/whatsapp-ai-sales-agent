@@ -1,0 +1,44 @@
+contract_version: "1"
+artifact: backlog
+target: notion
+spec_path: artifacts/SPEC.md
+rag_design_path: artifacts/RAG_DESIGN.md
+feature_slices_path: artifacts/FEATURE_SLICES.contract.yaml
+generated_at: "2026-12-20T20:35:00+05:30"
+summary: >
+  RAG-focused backlog in a separate Notion project. Three epics (WORKSPACE gates,
+  KNOWLEDGE CSV/catalogue_item, RAG retrieval+LLM) aligned with RAG_DESIGN phases R0–R4.
+
+notion_sync:
+  status: synced
+  project_page_url: https://app.notion.com/p/43cab87c832f81728c25dca474e3610b
+  backlog_tasks_database_url: https://app.notion.com/p/43cab87c832f81179c2afe6d672d5c37
+  backlog_tasks_data_source: collection://43cab87c-832f-8146-82ca-000b26c75093
+
+epics:
+  - id: EPIC-WORKSPACE
+    feature_id: WORKSPACE
+    title: "Workspace - Tenant gates for RAG"
+    notion_url: https://app.notion.com/p/43cab87c832f8118bdb3caad7e3c4d93
+    depends_on_epics: []
+    task_count: 2
+  - id: EPIC-KNOWLEDGE
+    feature_id: KNOWLEDGE
+    title: "Knowledge - CSV catalogue ingest"
+    notion_url: https://app.notion.com/p/43cab87c832f813f9ebcc3ab3561a38b
+    depends_on_epics: [EPIC-WORKSPACE]
+    task_count: 9
+  - id: EPIC-RAG
+    feature_id: KNOWLEDGE
+    title: "RAG - Retrieval & grounded answers"
+    notion_url: https://app.notion.com/p/43cab87c832f81338205fdfe0f6e3d8f
+    depends_on_epics: [EPIC-KNOWLEDGE]
+    task_count: 8
+
+task_total: 19
+tasks_status: draft
+
+open_questions:
+  - CSV strict mode (skip bad rows vs fail file) per RAG_DESIGN §12.
+  - Default LLM provider for golden eval (OpenAI vs Gemini).
+  - CUSTOMER_THREAD backlog remains on main Whatsapp sales agent project until RAG milestone ships.

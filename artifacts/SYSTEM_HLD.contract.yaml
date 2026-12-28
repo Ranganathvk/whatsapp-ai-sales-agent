@@ -1,0 +1,93 @@
+contract_version: "1"
+artifact: system_hld
+spec_path: artifacts/SPEC.md
+summary: >
+  A multi-business product that answers a small or medium business's pre-sales
+  WhatsApp questions from that business's ready information, records a lead on
+  buying intent, and hands the conversation to a person. v1 does not take
+  payment, confirm an order, or negotiate.
+product_boundary:
+  in_scope:
+    - Pre-sales WhatsApp conversations for a small or medium business
+    - Products, services, or both, as that business's own approved information
+    - Answer from ready information, qualify a lead, and hand off to a person
+  out_of_scope:
+    - Industry-specific workflows such as salon, clinic, or restaurant operations
+    - Payment collection, order confirmation, and negotiation of price, discount, or terms
+    - A narrower vertical as part of v1 behavior
+actors:
+  - id: customer
+    description: Writes on WhatsApp and receives an answer, a stated limit, a handoff notice, or silence while a message is held.
+  - id: owner
+    description: Enables and pauses the assistant, runs the private test, sets hours, the monthly reply cap, and the fallback language, and deletes a conversation and its lead.
+  - id: sales_staff
+    description: Sees conversations and leads, replies as themselves, and resumes the assistant. Cannot delete, set hours, or run the enable test.
+  - id: member
+    description: May mark information ready or withdraw it, including a member who cannot send a reply or resume the assistant.
+  - id: support
+    description: May read one paused conversation and resume its assistant. Both actions are recorded. Cannot change leads, knowledge, or settings, send, or delete.
+logical_containers:
+  - id: workspace
+    name: Workspace
+    responsibility: Business boundary, members, stated hours, monthly reply cap, pause and enable, fallback language, and extra escalation rules.
+    technology: null
+  - id: knowledge
+    name: Knowledge
+    responsibility: Documents, catalogue entries, and policies, including ready or withdrawn state and the language of each ready fact.
+    technology: null
+  - id: conversation
+    name: Conversation
+    responsibility: Customer messages, the private owner test, assistant replies, stated limits, handoff silence, human replies, and held messages.
+    technology: null
+  - id: leads
+    name: Leads
+    responsibility: Buying intent, short summary, volunteered contact, status, and follow-up owner.
+    technology: null
+artifact_conventions:
+  - artifacts/SPEC.md
+  - artifacts/SYSTEM_HLD.md
+  - artifacts/SYSTEM_HLD.contract.yaml
+downstream_skills:
+  - slice
+  - design
+integrations:
+  - id: whatsapp
+    consumer: conversation
+    provider: WhatsApp
+    protocol: null
+    auth: null
+    notes: Only customer channel named in the spec. How a business connects an account is not specified.
+  - id: member_access
+    consumer: owner_sales_staff_member
+    provider: workspace_knowledge_conversation_leads
+    protocol: null
+    auth: null
+    notes: Scoped to that member's business.
+  - id: support_access
+    consumer: support
+    provider: conversation
+    protocol: null
+    auth: null
+    notes: Read of one paused conversation and resume. Both are recorded.
+constraints:
+  - Sales facts come only from information the business marked ready, in a language in which that fact was marked ready. No translation, guessing, public web, or general knowledge.
+  - A missing sales fact is stated as a limit. A conflict on price, stock, discount, or policy hands off on that turn.
+  - Handoff floor cannot be turned off. It covers a request for a person, a question still unresolved after the stated limit, a threat of harm, a request for legal action, and a danger to health or physical safety.
+  - After the handoff notice the assistant stays silent until the owner or sales staff resumes it. A human reply does not resume it.
+  - A member sees only their own business. Support may only read one paused conversation and resume it, both recorded.
+  - The assistant answers real customers only after one ready source, a private owner test, and owner enable.
+  - Before enable, on owner pause, when nothing is ready, and at the monthly assistant-reply cap, customer messages are held and no lead is created.
+  - Stated hours do not turn an enabled assistant off.
+  - Only the owner deletes a conversation and its lead. Later answers do not use that conversation.
+  - Any member may mark information ready or withdraw it. A new answer uses only what is still ready.
+open_questions:
+  - Narrower customer segment must be chosen after interviews and before a pilot. It is not part of v1 behavior.
+  - Pilot country is unnamed. Retention and market-specific privacy duties stay open until then.
+  - Who may add or remove extra escalation rules. The spec says the business may add them and cannot remove the floor. It does not name the role.
+  - Technology for workspace, knowledge, conversation, and leads is unnamed.
+  - How a business connects WhatsApp, and the message path, are unnamed.
+assumptions:
+  - id: single_product_many_businesses
+    statement: One product holds many businesses and enforces isolation inside that product, rather than a separate install per business.
+    risk_if_wrong: Deployment and support access would be shaped around the wrong boundary.
+    confirm_via: /slice

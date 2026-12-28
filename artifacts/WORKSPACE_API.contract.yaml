@@ -1,0 +1,57 @@
+contract_version: "1"
+artifact: feature_api
+feature_id: WORKSPACE
+feature_contract_path: artifacts/WORKSPACE.contract.yaml
+summary: Members read one business's settings. The owner changes membership, hours, cap, fallback language, and pause.
+style:
+  protocol: TBD
+operations:
+  - id: create_business
+    caller: authenticated person who becomes owner
+    effect: Create the business with assistant_state off and an owner membership.
+  - id: get_business
+    caller: member of that business
+    effect: Return settings, hours, cap, fallback language, assistant state, and extra rules. Hide every other business.
+  - id: add_member
+    caller: owner
+    effect: Add sales or member. Reject a duplicate role for the same person.
+  - id: set_hours
+    caller: owner
+    effect: Replace timezone and the weekly windows.
+  - id: set_monthly_cap
+    caller: owner
+    effect: Store a positive whole number, or clear the cap.
+  - id: set_fallback_language
+    caller: owner
+    effect: Store the fallback language tag. Readiness of that language is checked by KNOWLEDGE.
+  - id: pause_assistant
+    caller: owner
+    effect: enabled becomes paused. Refuse when state is off.
+  - id: unpause_assistant
+    caller: owner
+    effect: paused becomes enabled. No new test. Refuse when state is off.
+  - id: enable_assistant
+    caller: owner
+    effect: off becomes enabled only when has_ready_knowledge and owner_test_passed are true.
+  - id: add_extra_escalation_rule
+    caller: owner
+    effect: Append a topic. Do not accept a rule that disables the fixed floor.
+  - id: remove_extra_escalation_rule
+    caller: owner
+    effect: Remove one extra rule. The fixed floor remains.
+auth_and_authorization:
+  - Every operation takes a resolved member id. How that id is proved is TBD.
+  - Non-members and support receive the same refusal as a missing business.
+  - Sales and member roles may call get_business only.
+  - Owner calls every mutation, including adding and removing extra escalation rules.
+validation_and_errors:
+  - Cap must be a positive whole number when set.
+  - Hours windows must fit in the business timezone and not be inverted.
+  - Enable refusal names the missing precondition, ready knowledge or owner test.
+  - Pause refusal names that the assistant is off.
+compatibility:
+  - Operation ids are stable for CUSTOMER_THREAD and KNOWLEDGE. Paths and payload fields wait until a protocol is chosen.
+observability:
+  - Each mutation records actor, business, operation, and result. Refusal of enable and pause is recorded. Settings values from another business are not.
+open_questions:
+  - Protocol is TBD because this slice does not choose a stack.

@@ -1,0 +1,163 @@
+contract_version: "1"
+artifact: feature
+feature_id: KNOWLEDGE
+workflow_profile: devflow
+design_status: draft
+awaiting_approval: db
+title: Ready knowledge
+
+spec_path: artifacts/SPEC.md
+understand_contract_path: null
+conventions_contract_path: null
+feature_slices_contract_path: artifacts/FEATURE_SLICES.contract.yaml
+
+design_stages:
+  clarify: { status: approved, approved_at: "2026-12-10T21:58:00+05:30" }
+  impact: { status: skipped, approved_at: null }
+  research: { status: skipped, approved_at: null }
+  design: { status: approved, approved_at: "2026-12-10T22:10:00+05:30" }
+  db: { status: draft, approved_at: null }
+  api: { status: pending, approved_at: null }
+  compat: { status: pending, approved_at: null, blocking: false }
+
+summary: >
+  Any member of a business uploads PDF, TXT, MD, or CSV files as documents,
+  catalogue entries, or policies, tags each with the language its facts were
+  approved in, and marks it ready or withdraws it. New answers read only ready
+  items. Withdrawing the last ready item resets WORKSPACE so the assistant
+  stays off until the owner re-tests and re-enables it.
+
+delivery:
+  delivery_profile: standard
+  needs_db: true
+  needs_api: true
+  needs_tasks: true
+  notes: >
+    Uploads, versions, language tags, and ready state persist (needs_db). Members
+    upload and change state through an interface (needs_api). Several state
+    transitions and the WORKSPACE reset warrant an approved task queue (needs_tasks).
+
+depends_on:
+  - WORKSPACE
+
+in_scope:
+  - Upload one file per item as document, catalogue, or policy for one business (PDF, TXT, MD, CSV)
+  - Tag each item with the language its facts were approved in (required)
+  - Show extracted text to members before marking ready
+  - Mark ready and withdraw by any business member
+  - Replace a ready item with a draft; marking it ready retires the prior version in one change
+  - Expose ready items and ready language tags to CUSTOMER_THREAD and WORKSPACE
+  - Reset WORKSPACE signals when the ready set becomes empty
+  - Isolate items per business and deny support access
+
+out_of_scope:
+  - Inline text or catalogue entry authoring (clarify option C)
+  - Deciding reply wording, conflict detection, handoff, or leads
+  - Translating facts into another language
+  - Using public web pages or general knowledge as sources
+  - Industry-specific catalogue templates
+  - Choosing a technology stack or storage vendor
+
+acceptance_criteria:
+  - id: AC-001
+    given_when_then: Given a member, when they upload a PDF, TXT, MD, or CSV file with a kind and language tag, then a draft item is created that no answer uses.
+  - id: AC-002
+    given_when_then: Given an unsupported file type or a file over the size limit, when it is uploaded, then the upload is refused and nothing is stored.
+  - id: AC-003
+    given_when_then: Given an item whose extraction fails, then it stays draft and the reason is visible to members.
+  - id: AC-004
+    given_when_then: Given a draft with extracted text and a language tag, when any member marks it ready, then it is ready and in the ready set.
+  - id: AC-005
+    given_when_then: Given a draft with no language tag, when a member tries to mark it ready, then the attempt is refused.
+  - id: AC-006
+    given_when_then: Given a ready item replaced by a draft, when the replacement is marked ready, then the prior version is retired in the same change and never appears alongside it in the ready set.
+  - id: AC-007
+    given_when_then: Given a replacement still in draft, then answers keep using the prior ready version.
+  - id: AC-008
+    given_when_then: Given a ready item, when any member withdraws it, then it is absent from later retrieval and sent answers are unchanged.
+  - id: AC-009
+    given_when_then: Given the last ready item is withdrawn, then WORKSPACE has_ready_knowledge and owner_test_passed become false and assistant_state becomes off.
+  - id: AC-010
+    given_when_then: Given another business's member or support, when they request a business's items, then the request is refused.
+
+design:
+  approach: >
+    KNOWLEDGE owns item lifecycle and the ready set for one business. Items move
+    draft to ready to withdrawn or superseded. A replacement is a linked draft
+    that does not affect answers until it is marked ready. Mark-ready retires
+    the prior version atomically. The ready set is a derived view; WORKSPACE
+    receives has_ready_knowledge and the ready language tags. Answers come from
+    CUSTOMER_THREAD reading get_ready_set, never from raw drafts.
+  components:
+    - id: knowledge_item
+      responsibility: One uploaded file's kind, language tag, status, version link, extracted text, and audit fields.
+    - id: extraction
+      responsibility: Converts PDF, TXT, MD, and CSV to text. Reports failure reasons.
+    - id: ready_set
+      responsibility: Per-business view of ready items and ready language tags. Source of truth for answers.
+    - id: workspace_signal
+      responsibility: Pushes has_ready_knowledge, ready_languages, and the empty-set reset to WORKSPACE.
+  evidence_paths:
+    - artifacts/SPEC.md
+    - artifacts/WORKSPACE.contract.yaml
+    - artifacts/FEATURE_SLICES.contract.yaml
+  alternatives:
+    - id: inline_text_entry
+      rejected_because: Clarify option C chose file upload only.
+    - id: owner_only_ready
+      rejected_because: REQ-FR-013 gives any member the authority to mark ready or withdraw.
+  failure_modes:
+    - Unsupported or oversize file is refused at upload.
+    - Extraction fails or returns empty text; item stays draft and cannot be marked ready.
+    - Two replacements marked ready at once; exactly one wins.
+    - Withdrawing the last ready item triggers the WORKSPACE reset.
+  observability:
+    - Log actor, business, item, and transition for upload, mark ready, withdraw, and replace.
+    - Log extraction outcome and reason without document content.
+    - Log every change to has_ready_knowledge and the ready language set.
+  security:
+    - Every operation checks membership in the item's business.
+    - Support has no access to items.
+    - Document text is treated as untrusted data by CUSTOMER_THREAD.
+    - Malware scanning on upload is not in this design (open).
+  compatibility:
+    - Ready-set changes take effect for new answers at once (REQ-FR-012).
+    - The empty-set reset must match WORKSPACE AC-009.
+  migration_and_deployment:
+    - No existing knowledge data. First migration creates the item store.
+
+operations_preview:
+  - upload_item
+  - get_extraction_preview
+  - mark_ready
+  - withdraw_item
+  - replace_item
+  - list_items
+  - get_ready_set
+
+risks:
+  - PDF extraction quality is unvalidated. PRD FR-5 requires confirming extraction quality and limits before launch.
+  - Language tags depend on the member's entry. A wrong tag would make the fallback rule serve the wrong language.
+  - Any member can withdraw the last ready item and stop the assistant.
+
+assumptions:
+  - id: any_member_uploads
+    statement: Approved. Any business member may upload a file and create a draft. A draft changes no answer.
+    risk_if_wrong: Upload would need an owner or sales gate.
+    confirm_via: approved 2026-12-10 (decision A)
+  - id: replace_keeps_test
+    statement: Replacing a ready item while other ready items remain does not require a new owner test.
+    risk_if_wrong: Owner would need to re-test after every replacement.
+    confirm_via: approval of this design
+  - id: limits_tbd
+    statement: File size, page count, and extraction time limits are not set yet.
+    risk_if_wrong: Oversize files may be accepted or refused incorrectly.
+    confirm_via: set before pilot
+  - id: no_malware_scan
+    statement: Upload malware scanning is out of this design.
+    risk_if_wrong: Malicious files could enter the store.
+    confirm_via: security review before pilot
+
+open_questions:
+  - Limits for file size, page count, and extraction time. Set before pilot; not blocking the design.
+  - Whether upload needs malware scanning in v1. Security review before pilot; not blocking the design.

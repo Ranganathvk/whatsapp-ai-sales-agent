@@ -1,0 +1,54 @@
+contract_version: "1"
+artifact: feature_db
+feature_id: WORKSPACE
+feature_contract_path: artifacts/WORKSPACE.contract.yaml
+summary: Persist one business, its members, weekly hours, and extra escalation rules.
+persistence:
+  primary_store: TBD
+entities:
+  - id: business
+    fields:
+      - id
+      - name
+      - timezone
+      - assistant_state
+      - monthly_reply_cap
+      - fallback_language
+      - has_ready_knowledge
+      - owner_test_passed
+    notes: assistant_state is off, enabled, or paused. Cap and fallback language may be empty. Enable preconditions default false and are written by later slices.
+  - id: membership
+    fields:
+      - business_id
+      - user_id
+      - role
+    notes: role is owner, sales, or member. A user may belong to more than one business. The creator is the sole owner.
+  - id: stated_hours_window
+    fields:
+      - business_id
+      - weekday
+      - start_local
+      - end_local
+    notes: Interpreted in the business timezone. No windows means no stated closed period.
+  - id: extra_escalation_rule
+    fields:
+      - id
+      - business_id
+      - topic
+      - active
+    notes: Only the owner adds or removes a row. The fixed handoff floor is not a row.
+relationships:
+  - membership.business_id references business.id
+  - stated_hours_window.business_id references business.id
+  - extra_escalation_rule.business_id references business.id
+migrations:
+  - Initial schema for the four entities. No backfill.
+consistency_and_transactions:
+  - Creating a business and its owner membership commits together.
+  - Pause, unpause, and enable compare the current assistant_state and change it once.
+  - Replacing stated hours replaces the full weekly set for that business in one change.
+backfill_and_rollback:
+  - No existing rows. Rollback drops the workspace tables only if no later slice depends on them.
+open_questions:
+  - primary_store is TBD. The WORKSPACE slice does not choose a stack.
+  - user_id is a member identifier. Credential storage is out of this feature.

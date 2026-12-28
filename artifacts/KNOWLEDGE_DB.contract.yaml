@@ -1,0 +1,91 @@
+contract_version: "1"
+artifact: feature_db
+feature_id: KNOWLEDGE
+feature_contract_path: artifacts/KNOWLEDGE.contract.yaml
+summary: >
+  Persist knowledge items, their source files, lifecycle state, and an
+  append-only audit trail. Enforce at most one ready item per lineage and
+  ready-only-with-text at the storage layer.
+
+persistence:
+  primary_store: TBD
+
+entities:
+  - id: knowledge_item
+    fields:
+      - id (pk)
+      - business_id (fk business, owned by WORKSPACE)
+      - lineage_id
+      - version_no
+      - kind (document | catalogue | policy)
+      - title
+      - language_tag (nullable)
+      - status (draft | ready | withdrawn | superseded)
+      - supersedes_id (nullable fk knowledge_item)
+      - extraction_status (pending | ok | failed)
+      - extraction_failure_reason (nullable)
+      - extracted_text (nullable)
+      - created_by, updated_by (member id)
+      - created_at, updated_at
+    notes: >
+      language_tag is nullable so a draft can be corrected. Upload requires it
+      (AC-001). mark_ready refuses null (AC-005).
+  - id: knowledge_source
+    fields:
+      - id (pk)
+      - item_id (fk knowledge_item, unique)
+      - original_name
+      - media_type (pdf | txt | md | csv)
+      - size_bytes
+      - content_hash
+      - storage_ref
+    notes: Binary content is held at storage_ref, not in the item row. Size and page limits are TBD.
+  - id: knowledge_event
+    fields:
+      - id (pk)
+      - business_id
+      - item_id
+      - actor_user_id
+      - action (upload | extract_ok | extract_failed | mark_ready | withdraw | replace)
+      - from_status
+      - to_status
+      - created_at
+    notes: Append-only. Stores no document content.
+
+relationships:
+  - knowledge_item.business_id references business.id in WORKSPACE.
+  - knowledge_item.supersedes_id references knowledge_item.id in the same business and lineage.
+  - knowledge_source.item_id references knowledge_item.id, one to one.
+  - knowledge_event.item_id references knowledge_item.id.
+
+constraints:
+  - status is one of draft, ready, withdrawn, superseded.
+  - status = ready requires extraction_status = ok, extracted_text non-empty, and language_tag non-null.
+  - At most one ready item per lineage_id: partial unique index where status = ready.
+  - supersedes_id, when set, points to an item with the same business_id and lineage_id.
+  - A replacement is a new row with the same lineage_id, version_no + 1, and status draft.
+
+migrations:
+  - Create knowledge_item, knowledge_source, and knowledge_event.
+  - Index knowledge_item on (business_id, status).
+  - Partial index on knowledge_item (business_id, language_tag) where status = ready. Serves get_ready_set filtered by language.
+  - Partial unique index on knowledge_item (lineage_id) where status = ready.
+  - Foreign keys as listed in relationships.
+  - No backfill; there are no existing rows.
+
+consistency_and_transactions:
+  - mark_ready runs in one transaction: lock the lineage, set the prior ready row to superseded, set the new row to ready, append a knowledge_event, and recompute the business ready set.
+  - withdraw runs in one transaction: set status withdrawn and append a knowledge_event. If the business ready count becomes zero, the same transaction requests WORKSPACE to set has_ready_knowledge false, owner_test_passed false, and assistant_state off.
+  - WORKSPACE fields are written only through a WORKSPACE operation, which keeps ownership in WORKSPACE. If primary_store differs from WORKSPACE's, use a transactional outbox so the reset is applied in the same order as the withdraw.
+  - Two concurrent mark_ready calls on one lineage: the partial unique index lets exactly one commit. The other receives a conflict and may retry.
+  - Upload stores the binary first, then writes knowledge_item and knowledge_source together. A binary with no row is an orphan and is removed by a cleanup job. Open: cleanup schedule.
+
+backfill_and_rollback:
+  - No existing rows. Rollback drops the three tables only when they are empty, or after an approved export.
+  - Withdrawn items, events, and stored files are not deleted by rollback without an owner decision.
+
+open_questions:
+  - primary_store is TBD. The stack is not chosen. WORKSPACE_DB has the same open item.
+  - Storage location for binary files is TBD.
+  - Retention period for withdrawn items, audit events, and stored files is TBD. It depends on the pilot country.
+  - Schedule for the orphan-binary cleanup job is TBD.

@@ -1,0 +1,121 @@
+contract_version: "1"
+artifact: feature
+workflow_profile: devflow
+feature_id: WORKSPACE
+title: Business workspace
+design_status: approved
+approved_at: "2026-12-10T21:45:00+05:30"
+spec_path: artifacts/SPEC.md
+feature_plan_contract_path: null
+feature_slices_contract_path: artifacts/FEATURE_SLICES.contract.yaml
+
+summary: >
+  An owner can create an isolated business, add members, and set the hours,
+  monthly assistant-reply cap, fallback language, and pause state that later
+  slices enforce. Only the owner adds or removes extra escalation rules.
+  Every member can read them. The fixed handoff floor cannot be removed.
+in_scope:
+  - Create a business whose creator is the owner
+  - Owner adds sales staff and members who cannot send or resume
+  - A member reads only that business's settings
+  - Owner sets the business time zone, stated weekly hours, monthly reply cap, and fallback language
+  - Owner pauses an enabled assistant and turns that pause back off without a new test
+  - Persist assistant state off, enabled, or paused
+  - Owner adds and removes extra escalation rules; every member can read them; the fixed handoff floor cannot be removed
+out_of_scope:
+  - Marking knowledge ready, answering, holding a customer message, or sending WhatsApp
+  - Creating or editing a lead
+  - Deciding a technology stack or WhatsApp connection method
+  - Enforcing the handoff floor on a live message
+  - Payment, negotiation, and industry workflows
+acceptance_criteria:
+  - id: AC-001
+    given_when_then: Given a person who is not yet a member, when they create a business, then they are its owner and the assistant state is off.
+  - id: AC-002
+    given_when_then: Given an owner, when they add a person as sales staff or as a member, then that person can read the business settings and cannot change hours, cap, fallback language, or pause.
+  - id: AC-003
+    given_when_then: Given a member of business A, when they request business B, then the request is refused and no setting from B is returned.
+  - id: AC-004
+    given_when_then: Given an owner, when they set a time zone and weekly hours, then members can read those hours and the hours do not by themselves change assistant state.
+  - id: AC-005
+    given_when_then: Given an owner, when they set the monthly reply cap to a positive whole number, then that cap is stored in the business time zone and assistant replies are not counted here.
+  - id: AC-006
+    given_when_then: Given an enabled assistant and at least one ready source recorded for the business, when the owner pauses it, then state becomes paused, and when the owner turns the pause off, then state becomes enabled without a new test.
+  - id: AC-007
+    given_when_then: Given assistant state off, or no ready source, or no passed owner test, when the owner requests enable, then state stays off.
+  - id: AC-008
+    given_when_then: Given support or a non-member, when they try to change settings or membership, then the change is refused.
+  - id: AC-009
+    given_when_then: Given an owner, when they add or remove an extra escalation topic, then members can read the change, sales staff and other members cannot make it, and the fixed handoff floor is still present.
+design:
+  approach: >
+    WORKSPACE is the system of record for one business and its settings.
+    It does not send messages. KNOWLEDGE and CUSTOMER_THREAD will set two
+    booleans this feature only reads, has_ready_knowledge and owner_test_passed.
+    Enable is the transition off to enabled, and it requires both booleans.
+    Pause and unpause apply only while the assistant is already enabled or paused.
+    The handoff floor is fixed and is not a stored rule. Extra rules are topics
+    only the owner can add or remove. Every member of the business can read them.
+  components:
+    - id: business
+      responsibility: Name, time zone, assistant state, monthly cap, fallback language, and the two enable preconditions.
+    - id: membership
+      responsibility: Owner, sales staff, and member roles for one business.
+    - id: stated_hours
+      responsibility: Weekly windows in the business time zone. Empty means no stated closed period.
+    - id: extra_escalation_rules
+      responsibility: Topics only the owner adds or removes. Every member can read them. The fixed floor is not stored here.
+  evidence_paths:
+    - artifacts/SPEC.md
+    - artifacts/FEATURE_SLICES.contract.yaml
+    - artifacts/SYSTEM_HLD.contract.yaml
+  alternatives:
+    - id: enable_inside_customer_thread
+      rejected_because: The slice assigns pause and enable to WORKSPACE. The test and ready-source checks stay inputs from the later slices.
+  failure_modes:
+    - Enable is rejected when has_ready_knowledge or owner_test_passed is false.
+    - Unpause is rejected when state is off.
+    - A cross-business id is treated as not found for that caller.
+    - A cap of zero or a negative number is rejected.
+    - A fallback language may be stored before knowledge exists; KNOWLEDGE must reject use when that language is not ready.
+  observability:
+    - Record owner id, business id, and action for membership changes, hours, cap, fallback language, pause, unpause, and enable refusal.
+    - Do not log another business's settings in the caller's trace.
+  security:
+    - Every read and write checks membership in the named business.
+    - Sales staff and members cannot mutate hours, cap, fallback language, pause, membership, or extra escalation rules.
+    - Support is not a member and cannot change workspace settings.
+    - The fixed handoff floor is not writable.
+  compatibility:
+    - Later slices read assistant state, time zone, cap, hours, fallback language, and extra rules. They do not invent a second copy.
+  migration_and_deployment:
+    - No production data exists. First migration creates the workspace store.
+    - has_ready_knowledge and owner_test_passed default false until the owning slices write them.
+delivery:
+  delivery_profile: standard
+  needs_db: true
+  needs_api: true
+  needs_tasks: true
+  notes: >
+    Settings and membership must persist. Owners change them through an
+    interface, protocol still unnamed because the slice excludes the stack.
+    The behavior is several authorization paths, so an approved task queue
+    is warranted. Stack choice is not part of this slice.
+depends_on: []
+open_questions: []
+risks:
+  - Enable preconditions are written by slices that are not designed yet. Until they exist, enable always refuses.
+  - Identity proof is unnamed. This design checks a resolved member id and does not choose passwords, invites, or an identity provider.
+assumptions:
+  - id: owner_manages_members
+    statement: Only the owner adds sales staff and members.
+    risk_if_wrong: Sales staff would also need a membership operation.
+    confirm_via: human approval of this draft
+  - id: unset_cap_means_no_cap
+    statement: Until the owner sets a positive monthly cap, no cap is stored. Counting and cap pause stay in CUSTOMER_THREAD.
+    risk_if_wrong: Enable would also need to require a cap.
+    confirm_via: human approval of this draft
+  - id: single_product_many_businesses
+    statement: One product stores many businesses and isolates them by membership.
+    risk_if_wrong: Deployment would be one install per business.
+    confirm_via: inherited from SYSTEM_HLD

@@ -1,0 +1,95 @@
+contract_version: "1"
+artifact: feature_slices
+workflow_profile: devflow
+spec_path: artifacts/SPEC.md
+system_hld_contract_path: artifacts/SYSTEM_HLD.contract.yaml
+summary: >
+  Three verticals. WORKSPACE is the business and its settings. KNOWLEDGE is
+  the ready set. CUSTOMER_THREAD is the WhatsApp conversation, including
+  answer, hold, handoff, lead, and owner delete.
+suggested_sequence:
+  - WORKSPACE
+  - KNOWLEDGE
+  - CUSTOMER_THREAD
+features:
+  - id: WORKSPACE
+    title: Business workspace
+    outcome: An owner has an isolated business with members, hours, a monthly reply cap, pause and enable, a fallback language, and extra escalation rules.
+    depends_on: []
+    primary_containers:
+      - workspace
+    in_scope:
+      - Create a business and its owner, sales staff, and members
+      - A member sees only that business's settings
+      - Owner sets stated hours, the monthly assistant-reply cap, and the fallback ready language
+      - Owner pauses and turns the assistant back on
+      - Store extra escalation rules without removing the handoff floor
+    out_of_scope:
+      - Marking knowledge ready or withdrawing it
+      - Answering, holding, or sending a customer message
+      - Creating or editing a lead
+      - Choosing a technology stack
+  - id: KNOWLEDGE
+    title: Ready knowledge
+    outcome: Any member can mark the business's documents, catalogue entries, and policies ready or withdraw them, and a new answer can use only what is still ready.
+    depends_on:
+      - WORKSPACE
+    primary_containers:
+      - knowledge
+    in_scope:
+      - Add and replace documents, catalogue entries, and policies for one business
+      - Any member, including one who cannot send or resume, may mark ready or withdraw
+      - Each ready fact keeps the language it was approved in
+      - Withdrawing the last ready source is visible so the assistant must stop
+    out_of_scope:
+      - Deciding reply wording, handoff, or leads
+      - Translating a fact into another language
+      - Using the public web or general knowledge as a source
+      - Industry-specific catalogue templates
+  - id: CUSTOMER_THREAD
+    title: Customer thread
+    outcome: A WhatsApp customer receives an answer from ready knowledge, a stated limit, or a handoff, a buying-intent lead is recorded, and the owner can delete that conversation and its lead.
+    depends_on:
+      - WORKSPACE
+      - KNOWLEDGE
+    primary_containers:
+      - conversation
+      - leads
+    in_scope:
+      - Receive a customer message and send an assistant or human reply on WhatsApp
+      - Private owner test that shows the reply and ready source, creates no lead, and does not count toward the cap
+      - Owner enable only after one ready source and that test
+      - Hold messages before enable, on owner pause, when nothing is ready, and at the monthly cap
+      - Answer only from ready facts in an approved language, state a limit when a fact is missing, and hand off on a price, stock, discount, or policy conflict
+      - Handoff floor, notice, silence, sales or owner reply, and resume
+      - Recorded support read of one paused conversation and resume
+      - Create a generic lead on buying intent; owner or sales staff set status and follow-up owner
+      - Owner deletes the conversation and its lead together; later answers do not use that conversation
+      - Stated hours do not stop an enabled assistant
+    out_of_scope:
+      - Authoring or marking knowledge ready
+      - Changing hours, cap, fallback language, or who the members are
+      - Payment, order confirmation, negotiation, and industry workflows
+      - Choosing how the business connects a WhatsApp account
+      - Retention period and pilot-country privacy duties
+constraints_echo:
+  - Sales facts come only from ready information in an approved language. No translation, guessing, public web, or general knowledge.
+  - A missing fact is a stated limit. A conflict on price, stock, discount, or policy hands off on that turn.
+  - The handoff floor cannot be removed. After the notice the assistant stays silent until the owner or sales staff resumes it.
+  - One business cannot see another. Support may only read one paused conversation and resume it, both recorded.
+  - Real customers are answered only after one ready source, a private owner test, and owner enable.
+  - Messages are held before enable, on owner pause, when nothing is ready, and at the monthly cap. No lead is created in those holds.
+  - Only the owner deletes a conversation and its lead.
+  - Any member may mark knowledge ready or withdraw it.
+open_questions:
+  - Narrower customer segment is chosen before a pilot and adds no slice.
+  - Pilot country, retention, and market-specific privacy are unnamed.
+  - Who may add or remove extra escalation rules is unnamed.
+  - How a business connects WhatsApp is unnamed. CUSTOMER_THREAD owns send and receive once a channel exists.
+  - Technology for workspace, knowledge, conversation, and leads is unnamed.
+  - CUSTOMER_THREAD is intentionally one vertical. Split it only if design cannot keep that outcome in one feature.
+assumptions:
+  - id: single_product_many_businesses
+    statement: One product holds many businesses and enforces isolation inside that product.
+    risk_if_wrong: WORKSPACE and support access would be shaped around a separate install per business.
+    confirm_via: /design WORKSPACE

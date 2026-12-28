@@ -1,0 +1,131 @@
+contract_version: "1"
+artifact: notion_sprint_structure
+workflow_profile: devflow
+project_page_url: https://app.notion.com/p/437ab87c832f80b2b2b7d0f2274fe7da
+summary: >
+  Seven sprints with nested epics. V1 customer channel is API (S5–S6); WhatsApp
+  is isolated to S7 epic E7.1. Feature slice tags roll up WORKSPACE, KNOWLEDGE,
+  CUSTOMER_THREAD.
+v1_channel: API
+whatsapp_sprint: S7
+legacy_slice_epics:
+  - id: WORKSPACE
+    notion_url: https://app.notion.com/p/437ab87c832f8103acd1cf3cf404d404
+    role: slice_rollup_reference
+  - id: KNOWLEDGE
+    notion_url: https://app.notion.com/p/437ab87c832f810d859fc7b47f47e7f5
+    role: slice_rollup_reference
+  - id: CUSTOMER_THREAD
+    notion_url: https://app.notion.com/p/437ab87c832f81c992acf6fb5dcf1c98
+    role: slice_rollup_reference
+sprints:
+  - id: S1
+    title: "S1 — Workspace foundation"
+    sequence: 1
+    depends_on: []
+    goal: Isolated business exists; members and roles work.
+    feature_slice: WORKSPACE
+    channel: null
+    epics:
+      - id: E1.1
+        title: Tenant & membership
+        outcome: Create business (owner off); add sales staff and members.
+      - id: E1.2
+        title: Settings read & cross-business isolation
+        outcome: Members read their business; other businesses are invisible.
+  - id: S2
+    title: "S2 — Workspace assistant policy"
+    sequence: 2
+    depends_on: [S1]
+    goal: Owner controls hours, cap, language, pause, enable gates, escalation.
+    feature_slice: WORKSPACE
+    channel: null
+    epics:
+      - id: E2.1
+        title: Hours, cap & fallback language
+        outcome: Owner sets timezone/hours, monthly cap, fallback language tag.
+      - id: E2.2
+        title: Pause, enable gates & extra escalation
+        outcome: Pause/unpause; enable refuses until ready + test flags; owner escalation topics.
+  - id: S3
+    title: "S3 — Knowledge ingest"
+    sequence: 3
+    depends_on: [S1]
+    goal: Files become draft knowledge items with extracted text.
+    feature_slice: KNOWLEDGE
+    channel: null
+    epics:
+      - id: E3.1
+        title: Upload & file storage
+        outcome: PDF/TXT/MD/CSV upload with kind and language tag → draft.
+      - id: E3.2
+        title: Extract to draft
+        outcome: Members see text or extraction failure; drafts never used in answers.
+  - id: S4
+    title: "S4 — Knowledge ready set"
+    sequence: 4
+    depends_on: [S3, S2]
+    goal: Ready set is source of truth; empty ready resets workspace.
+    feature_slice: KNOWLEDGE
+    channel: null
+    epics:
+      - id: E4.1
+        title: Ready lifecycle
+        outcome: Mark ready, withdraw, replace lineage (one ready per lineage).
+      - id: E4.2
+        title: Ready set & workspace reset
+        outcome: Expose ready set/languages; last withdraw clears enable preconditions.
+  - id: S5
+    title: "S5 — Conversation API & holds"
+    sequence: 5
+    depends_on: [S2, S4]
+    goal: Threads via application API; holds when assistant must not act.
+    feature_slice: CUSTOMER_THREAD
+    channel: API
+    epics:
+      - id: E5.1
+        title: Thread & message model (API)
+        outcome: Ingress/egress customer and staff messages without WhatsApp.
+      - id: E5.2
+        title: Hold paths
+        outcome: No assistant reply and no lead on pre-enable, pause, no ready, cap.
+  - id: S6
+    title: "S6 — Test, answer, handoff & lifecycle"
+    sequence: 6
+    depends_on: [S5]
+    goal: Full conversation behavior on API channel.
+    feature_slice: CUSTOMER_THREAD
+    channel: API
+    epics:
+      - id: E6.1
+        title: Owner test
+        outcome: Private test shows reply and source; no lead; no cap count.
+      - id: E6.2
+        title: Enable & answer from ready set
+        outcome: Answers only from ready facts; missing fact → stated limit.
+      - id: E6.3
+        title: Handoff, human reply & resume
+        outcome: Floor, notice, silence, owner/sales reply, resume assistant.
+      - id: E6.4
+        title: Leads
+        outcome: Buying intent creates generic lead; status and follow-up owner.
+      - id: E6.5
+        title: Owner delete
+        outcome: Owner deletes conversation and lead together.
+      - id: E6.6
+        title: Support read & resume
+        outcome: Recorded support read of one paused thread and resume.
+  - id: S7
+    title: "S7 — WhatsApp integration"
+    sequence: 7
+    depends_on: [S6]
+    goal: Wire WhatsApp transport to existing conversation layer.
+    feature_slice: CUSTOMER_THREAD
+    channel: WhatsApp
+    epics:
+      - id: E7.1
+        title: WhatsApp integration
+        outcome: >
+          Connect account/number; inbound webhook → threads; outbound via WhatsApp;
+          customer identity mapping; security and idempotency. No reimplementation
+          of holds, RAG, handoff, or leads.

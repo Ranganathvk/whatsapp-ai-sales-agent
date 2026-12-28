@@ -1,0 +1,4 @@
+Name,Type,Epic ID,Sequence,Depends on,Design status,Status,Outcome
+Business workspace,Epic,WORKSPACE,1,,approved,Backlog,"An owner has an isolated business with members, hours, a monthly reply cap, pause and enable, a fallback language, and extra escalation rules."
+Ready knowledge,Epic,KNOWLEDGE,2,WORKSPACE,draft,Backlog,"Any member can mark documents, catalogue entries, and policies ready or withdraw them; answers use only what is still ready."
+Customer thread,Epic,CUSTOMER_THREAD,3,"WORKSPACE, KNOWLEDGE",not started,Backlog,"WhatsApp customer gets answer, limit, or handoff; buying-intent lead recorded; owner can delete conversation and lead."

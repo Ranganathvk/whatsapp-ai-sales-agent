@@ -1,0 +1,145 @@
+contract_version: "1"
+artifact: notion_sprint
+workflow_profile: devflow
+feature_slices_contract_path: artifacts/FEATURE_SLICES.contract.yaml
+summary: >
+  Notion backlog: 7 sprints, 15 epics (API channel S5–S6; WhatsApp S7 only).
+  Canonical structure in NOTION_SPRINT_STRUCTURE.contract.yaml. Legacy three
+  slice pages remain rollups.
+structure_contract_path: artifacts/NOTION_SPRINT_STRUCTURE.contract.yaml
+project:
+  title: WhatsApp AI Sales Agent
+  outcome: >
+    Multi-tenant WhatsApp sales assistant: isolated businesses, ready-only
+    knowledge, and customer threads with answer, hold, handoff, and leads.
+  repo: whatsapp-ai-sales-agent
+  spec_path: artifacts/SPEC.md
+suggested_sprint_sequence:
+  - sprint_theme: WORKSPACE
+    note: First implementation sprint; design approved.
+  - sprint_theme: KNOWLEDGE
+    note: After WORKSPACE; finish KNOWLEDGE design approval before tasksplit.
+  - sprint_theme: CUSTOMER_THREAD
+    note: After KNOWLEDGE; /design CUSTOMER_THREAD then tasksplit.
+epics:
+  - id: WORKSPACE
+    title: Business workspace
+    type: epic
+    sequence: 1
+    depends_on: []
+    design_status: approved
+    outcome: >
+      An owner has an isolated business with members, hours, a monthly reply cap,
+      pause and enable, a fallback language, and extra escalation rules.
+    primary_containers:
+      - workspace
+    in_scope:
+      - Create a business and its owner, sales staff, and members
+      - A member sees only that business's settings
+      - Owner sets stated hours, the monthly assistant-reply cap, and the fallback ready language
+      - Owner pauses and turns the assistant back on
+      - Store extra escalation rules without removing the handoff floor
+    out_of_scope:
+      - Marking knowledge ready or withdrawing it
+      - Answering, holding, or sending a customer message
+      - Creating or editing a lead
+      - Choosing a technology stack
+    evidence_paths:
+      - artifacts/WORKSPACE.contract.yaml
+      - artifacts/WORKSPACE_DB.contract.yaml
+      - artifacts/WORKSPACE_API.contract.yaml
+    next_devflow_step: /tasksplit WORKSPACE
+  - id: KNOWLEDGE
+    title: Ready knowledge
+    type: epic
+    sequence: 2
+    depends_on:
+      - WORKSPACE
+    design_status: draft
+    outcome: >
+      Any member can mark the business's documents, catalogue entries, and policies
+      ready or withdraw them, and a new answer can use only what is still ready.
+    primary_containers:
+      - knowledge
+    in_scope:
+      - Add and replace documents, catalogue entries, and policies for one business
+      - Any member may mark ready or withdraw
+      - Each ready fact keeps the language it was approved in
+      - Withdrawing the last ready source is visible so the assistant must stop
+    out_of_scope:
+      - Deciding reply wording, handoff, or leads
+      - Translating a fact into another language
+      - Using the public web or general knowledge as a source
+      - Industry-specific catalogue templates
+    evidence_paths:
+      - artifacts/KNOWLEDGE.contract.yaml
+      - artifacts/KNOWLEDGE_DB.contract.yaml
+      - artifacts/KNOWLEDGE_DESIGN.md
+    next_devflow_step: Approve KNOWLEDGE design stages, then /tasksplit KNOWLEDGE
+  - id: CUSTOMER_THREAD
+    title: Customer thread
+    type: epic
+    sequence: 3
+    depends_on:
+      - WORKSPACE
+      - KNOWLEDGE
+    design_status: not_started
+    outcome: >
+      A WhatsApp customer receives an answer from ready knowledge, a stated limit,
+      or a handoff, a buying-intent lead is recorded, and the owner can delete that
+      conversation and its lead.
+    primary_containers:
+      - conversation
+      - leads
+    in_scope:
+      - Receive a customer message and send an assistant or human reply on WhatsApp
+      - Private owner test; enable only after one ready source and that test
+      - Hold before enable, on pause, when nothing is ready, and at the monthly cap
+      - Answer from ready facts; limits and handoff on conflict
+      - Handoff floor, human reply, and resume
+      - Support read and resume of one paused conversation
+      - Generic lead on buying intent; owner deletes conversation and lead
+    out_of_scope:
+      - Authoring or marking knowledge ready
+      - Changing workspace settings or membership
+      - Payment, negotiation, and industry workflows
+      - Choosing how the business connects WhatsApp
+      - Retention and pilot-country privacy duties
+    evidence_paths:
+      - artifacts/FEATURE_SLICES.contract.yaml
+      - artifacts/SPEC.md
+    next_devflow_step: /design CUSTOMER_THREAD
+notion_sync:
+  status: synced
+  synced_at: "2026-12-16T22:35:00+05:30"
+  project_page_url: https://app.notion.com/p/437ab87c832f80b2b2b7d0f2274fe7da
+  sprints:
+    - id: S1
+      notion_url: https://app.notion.com/p/438ab87c832f81939514d19377f2d413
+    - id: S2
+      notion_url: https://app.notion.com/p/438ab87c832f81658338f4adfb1595ca
+    - id: S3
+      notion_url: https://app.notion.com/p/438ab87c832f81a08adfe6276de0e11a
+    - id: S4
+      notion_url: https://app.notion.com/p/438ab87c832f8181951ac7010eb40067
+    - id: S5
+      notion_url: https://app.notion.com/p/438ab87c832f813a876ded02c151a3e3
+    - id: S6
+      notion_url: https://app.notion.com/p/438ab87c832f81dcb18bd7bb0b26d111
+    - id: S7
+      notion_url: https://app.notion.com/p/438ab87c832f813fbb04db1e3dbd4035
+  epics:
+    - id: WORKSPACE
+      notion_url: https://app.notion.com/p/437ab87c832f8103acd1cf3cf404d404
+    - id: KNOWLEDGE
+      notion_url: https://app.notion.com/p/437ab87c832f810d859fc7b47f47e7f5
+    - id: CUSTOMER_THREAD
+      notion_url: https://app.notion.com/p/437ab87c832f81c992acf6fb5dcf1c98
+  import_csv: artifacts/notion-epics-import.csv
+  smp_plan:
+    status: synced
+    synced_at: "2026-12-18T19:10:00+05:30"
+    repo_path: artifacts/SMP_PLAN.md
+    notion_title: "SMP plan — Strong minimum product"
+    notion_url: https://app.notion.com/p/43aab87c832f8154b74bda569333c465
+    parent_url: https://app.notion.com/p/437ab87c832f80b2b2b7d0f2274fe7da
