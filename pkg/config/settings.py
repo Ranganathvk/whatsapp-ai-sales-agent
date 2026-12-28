@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,3 +31,18 @@ class DatabaseSettings(BaseSettings):
             if url.startswith(scheme):
                 return SecretStr(_DRIVER_SCHEME + url.removeprefix(scheme))
         raise ValueError("DATABASE_URL must be a postgresql:// URL")
+
+
+_DEFAULT_UPLOAD_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB (plan.md Task 7 default)
+
+
+class UploadSettings(BaseSettings):
+    """Local upload directory for knowledge source files (CSV stage 1)."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+    )
+
+    upload_root: Path = Field(default=Path("uploads"))
+    upload_max_bytes: int = Field(default=_DEFAULT_UPLOAD_MAX_BYTES, ge=1)
