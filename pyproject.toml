@@ -1,0 +1,31 @@
+[project]
+name = "whatsapp-ai-sales-agent"
+version = "0.1.0"
+description = "Multi-tenant WhatsApp AI sales agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "sqlalchemy>=2.0.36",
+  "psycopg[binary]>=3.2.3",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.6.0",
+]
+
+[project.optional-dependencies]
+migration = [
+  "alembic>=1.14.0",
+]
+dev = [
+  "alembic>=1.14.0",
+  "pytest>=8.3.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["pkg*", "services*"]
+
+[tool.setuptools.package-data]
+"services.migration" = ["alembic.ini", "script.py.mako"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
