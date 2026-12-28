@@ -30,19 +30,8 @@ Implementation choices should be validated with proof of concept and explicit tr
 
 ## Repository layout
 
-- `services/<name>/` — one deployable process each (`migration/`, `admin/`). `services/` is used rather than `cmd/` because `cmd` is a Python standard library module.
-- `pkg/` — shared packages (`config`, `db`, `models`, HTTP helpers). It never imports from `services/`.
-
-## Admin API
-
-`services/admin` is the HTTP API for workspace (businesses and membership). It reads `DATABASE_URL` and uses a pooled Postgres connection. It does not create tables. Knowledge and RAG routes land in later tasks.
-
-```shell
-docker compose up --build                # Postgres, migrate, admin on http://127.0.0.1:8000
-
-# or run locally after copying .env.example to .env and migrating
-uv run python -m services.admin.main
-```
+- `services/<name>/` — one deployable process each (`migration/` today; `admin/` in a later task). `services/` is used rather than `cmd/` because `cmd` is a Python standard library module.
+- `pkg/` — shared packages (`config`, `db`, `models`). It never imports from `services/`.
 
 ## Database migrations
 

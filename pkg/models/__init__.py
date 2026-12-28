@@ -1,1 +1,1 @@
-"""Shared API and domain models used by more than one admin package."""
+"""Shared API and domain models for knowledge and RAG (used by admin services later)."""
