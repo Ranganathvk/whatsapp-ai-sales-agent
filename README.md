@@ -28,6 +28,53 @@ Prioritize reliable messaging, tenant isolation, clear human handoff, observable
 
 Implementation choices should be validated with proof of concept and explicit trade-off records before becoming hard constraints.
 
+## Repository layout
+
+- `services/<name>/` — one deployable process each (`migration/`, `admin/`). `services/` is used rather than `cmd/` because `cmd` is a Python standard library module.
+- `pkg/` — shared packages (`config`, `db`, `models`, HTTP helpers). It never imports from `services/`.
+
+## Admin API
+
+`services/admin` is the HTTP API for workspace and knowledge. It reads `DATABASE_URL` and uses a pooled Postgres connection. It does not create tables.
+
+```shell
+docker compose up --build                # Postgres, migrate, admin on http://127.0.0.1:8000
+
+# or run locally after copying .env.example to .env and migrating
+uv run python -m services.admin.main
+```
+
+## Database migrations
+
+`services/migration` is a one-shot job: it applies pending migrations to Postgres and exits. Run it before deploying services that depend on the new schema.
+
+```shell
+docker compose up --build migration      # start Postgres and migrate it
+
+# or run the job directly, after copying .env.example to .env
+uv sync --extra dev
+uv run python -m services.migration.main upgrade
+uv run python -m services.migration.main current
+uv run python -m services.migration.main downgrade 0001 --allow-data-loss
+```
+
+To add a migration, create the file and then fill in `upgrade()` and `downgrade()`:
+
+```shell
+uv run alembic -c services/migration/alembic.ini revision --rev-id 0003 -m "catalogue item"
+```
+
+- Never edit a migration that has been applied to a shared environment. Add a new one.
+- Keep each change compatible with the version already running: add, backfill, switch the code, and drop in a later release.
+- In production, prefer a new forward migration to `downgrade`, which can delete data.
+
+The migration tests need Postgres and are skipped without `TEST_DATABASE_URL`. Its user must be allowed to create databases:
+
+```shell
+# PowerShell: $env:TEST_DATABASE_URL = "postgresql://app:app@127.0.0.1:5433/sales_agent"
+uv run pytest
+```
+
 ## Product principles
 
 1. **Tenant isolation by design:** every tenant-owned resource and retrieval must be scoped and authorized server-side.
