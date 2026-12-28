@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DRIVER_SCHEME = "postgresql+psycopg://"
+
+
+class DatabaseSettings(BaseSettings):
+    """Postgres settings, read from environment variables or a local `.env`."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        hide_input_in_errors=True,  # keep the password out of validation errors
+    )
+
+    database_url: SecretStr
+    db_connect_timeout_seconds: int = Field(default=5, ge=1)
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=5, ge=0)
+    db_pool_timeout_seconds: int = Field(default=10, ge=1)
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, value: SecretStr) -> SecretStr:
+        url = value.get_secret_value()
+        for scheme in (_DRIVER_SCHEME, "postgresql://", "postgres://"):
+            if url.startswith(scheme):
+                return SecretStr(_DRIVER_SCHEME + url.removeprefix(scheme))
+        raise ValueError("DATABASE_URL must be a postgresql:// URL")
