@@ -79,10 +79,12 @@ def test_parse_trims_fields_and_normalises_item_type() -> None:
     assert row.description == "plain"
 
 
-def test_ingest_service_has_no_db_or_llm_imports() -> None:
+def test_ingest_parse_modules_have_no_db_or_llm_imports() -> None:
+    """Task 4: parse/chunk stay pure (DB lives in pkg.db.knowledge_repository)."""
     ingest_dir = _REPO_ROOT / "services" / "ingest"
     forbidden = ("sqlalchemy", "psycopg", "openai", "google", "fastapi")
-    for path in ingest_dir.glob("*.py"):
+    for name in ("csv.py", "chunk_text.py"):
+        path = ingest_dir / name
         text = path.read_text(encoding="utf-8").lower()
-        for name in forbidden:
-            assert name not in text, f"{path.name} must not reference {name}"
+        for dep in forbidden:
+            assert dep not in text, f"{path.name} must not reference {dep}"
