@@ -72,6 +72,24 @@ def test_parse_catalogue_exits_two_when_file_missing(capsys) -> None:
     assert "not a file" in capsys.readouterr().err
 
 
+def test_main_serve_starts_uvicorn_with_ingest_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple] = []
+
+    def fake_run(app: str, **kwargs: object) -> None:
+        calls.append((app, kwargs))
+
+    monkeypatch.setattr("services.ingest.main.uvicorn.run", fake_run)
+    assert main(["serve"]) == 0
+    assert calls == [
+        (
+            "services.ingest.app:app",
+            {"host": "0.0.0.0", "port": 8001, "factory": False},
+        )
+    ]
+
+
 def test_parse_catalogue_partial_success_exits_zero(tmp_path: Path, capsys) -> None:
     path = tmp_path / "mixed.csv"
     path.write_text(

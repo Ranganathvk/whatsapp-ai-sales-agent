@@ -12,7 +12,11 @@ COPY pkg ./pkg
 COPY services/__init__.py ./services/__init__.py
 COPY services/ingest ./services/ingest
 
-RUN useradd --system --no-create-home app
+RUN useradd --system --no-create-home app \
+    && mkdir -p /uploads \
+    && chown app:app /uploads
 USER app
 
+EXPOSE 8001
 ENTRYPOINT ["python", "-m", "services.ingest.main"]
+CMD ["serve"]

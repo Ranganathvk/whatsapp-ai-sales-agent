@@ -70,6 +70,21 @@ def test_emoji_and_hashtag_stripped_from_description() -> None:
     assert clean_description(raw) == "Hello world"
 
 
+def test_extra_column_in_header_and_trailing_values_are_ignored() -> None:
+    header_with_extra = HEADER.rstrip("\n") + ",warehouse_notes\n"
+    csv_text = header_with_extra + (
+        "ABH-001,Product,Serum,Skincare,1499,30ml,All,Desc,Key,https://x.test,"
+        "should not affect parse,EXTRA_TAIL\n"
+    )
+    result = parse_catalogue_csv(csv_text)
+    assert result.report.rows_ok == 1
+    assert result.report.rows_skipped == 0
+    row = result.rows[0]
+    assert row.external_item_id == "ABH-001"
+    assert row.name == "Serum"
+    assert row.source_url == "https://x.test"
+
+
 def test_parse_trims_fields_and_normalises_item_type() -> None:
     csv_text = HEADER + " ABH-001 , Product , Serum ,Skincare,1499,,, plain ,,\n"
     result = parse_catalogue_csv(csv_text)

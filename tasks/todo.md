@@ -7,28 +7,30 @@
 | **Design** | [RAG_DESIGN.md](../docs/RAG_DESIGN.md) |
 | **Definition of done** | [.agents/skills/planning-and-task-breakdown/references/shared/definition-of-done.md](../.agents/skills/planning-and-task-breakdown/references/shared/definition-of-done.md) |
 
-A task is complete when its acceptance criteria are met **and** the standing definition of done applies.
+A task is complete when its acceptance criteria are met **and** the standing definition of done applies. Before checkoff, run `uv run python tasks/verify --task <n>` and read the layer report (see **Verification** on each task).
 
 ## Progress
 
 | Phase | Tasks | Done |
 |-------|-------|------|
 | Foundation | 1–3 | 3 / 3 |
-| Ingest | 4–8 | 4 / 5 |
-| Index | 9–10 | 0 / 2 |
-| Search & RAG | 11–14 | 0 / 4 |
-| Hardening | 15–17 | 0 / 3 |
+| Ingest core | 4–7 | 4 / 4 |
+| Admin ↔ Ingest | 8–13 | 6 / 6 |
+| Index | 14–15 | 0 / 2 |
+| Search & RAG | 16–19 | 0 / 4 |
+| Hardening | 20–22 | 0 / 3 |
 
-**Ingest layout:** CSV parse/chunk text stay pure in `services/ingest` (Task 4). Knowledge persistence, upload orchestration, and HTTP routes for Tasks 6–8 live under `services/ingest/` until a separate `services/admin` exists in this checkout.
+**Layout:** Parse/chunk text stay pure in `services/ingest` (Task 4). Task 7 keeps synchronous `upload_catalogue_csv` for tests; Tasks 8–13 split **store + job** (Admin) from **process from `storage_ref`** (Ingest). User-facing knowledge HTTP moves to `services/admin`; ingest exposes internal **process job** only.
 
 ## Implementation order
 
 ```text
 1 → 2 → 3 → [CP Foundation]
-4 ∥ 5 → 6 → 7 → 8 → [CP Ingest]
-9 → 10 → 11 → [CP Search]
-12 → 13 → 14
-15 → 16 → 17 → [CP Complete]
+4 ∥ 5 → 6 → 7 → [CP Ingest core]
+8 → 9 → 10 → 11 → 12 → 13 → [CP Admin–Ingest]
+14 → 15 → 16 → [CP Search]
+17 → 18 → 19
+20 → 21 → 22 → [CP Complete]
 ```
 
 (`4` and `5` may run in parallel after Task 3.)
@@ -117,7 +119,7 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-## Phase: Ingest
+## Phase: Ingest core
 
 ### Task 4: CSV parser & chunk text builder (`services/ingest`)
 
@@ -211,40 +213,184 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 8: Knowledge HTTP — upload, parse-report, catalogue-items, list
+### Checkpoint: Ingest core (after Tasks 4–7)
 
-**Description:** Routes per RAG_DESIGN §8 under `/knowledge/...`; wire Task 7; pagination on catalogue-items; tenant 404 for non-members.
+- [x] Service tests parse fixture CSV into DB rows
+- [x] Human review before admin–ingest split
+
+---
+
+## Phase: Admin ↔ Ingest (claim check + job table)
+
+### Task 8: Migration — `ingest_job` table
+
+**Description:** Add `ingest_job` (or equivalent) linked to `knowledge_item_id` / `business_id`: `status` (`pending` | `processing` | `succeeded` | `failed`), `storage_ref`, `attempt_count`, `last_error`, timestamps. Indexes for worker claim by `status`. Repository helpers in `pkg/db`.
 
 | | |
 |---|---|
-| **Dependencies** | Task 7 |
+| **Dependencies** | Task 2 |
 | **Scope** | Medium (3–5 files) |
 
 **Acceptance criteria**
 
-- [ ] All five knowledge endpoints respond with correct status codes
-- [ ] Non-member gets 404 on business-scoped routes
+- [x] `upgrade` / `downgrade` work; migration test passes
+- [x] Repo can insert pending job and transition status idempotently
 
 **Verification**
 
-- [ ] API tests via `httpx`/`TestClient` + Postgres
-- [ ] `uv run pytest`
+- [x] `uv run python -m services.migration.main upgrade`
+- [x] `uv run pytest` (migration + repo tests)
 
-**Files likely touched:** `services/ingest/http.py`, app entry (ingest or admin when added), tests
+**Files likely touched:** `services/migration/versions/0004_ingest_job.py`, `pkg/db/ingest_job_repository.py`, tests
 
 ---
 
-### Checkpoint: Ingest API (after Tasks 4–8)
+### Task 9: Split upload orchestration — stage vs process
 
-- [ ] Upload sample CSV → parse report shows rows → catalogue-items lists data
-- [ ] Tests pass
+**Description:** Refactor `services/ingest/service.py`: **`stage_catalogue_upload`** — membership, stream/store bytes (Task 5), create draft `knowledge_item` + `knowledge_source` + `ingest_job` pending (no parse). **`process_ingest_job`** — load bytes from `storage_ref`, run Task 4 parse, persist `catalogue_item`, events, `extraction_status`, finalize job. Keep `upload_catalogue_csv` as thin wrapper or test helper calling both steps.
+
+| | |
+|---|---|
+| **Dependencies** | Tasks 7, 8 |
+| **Scope** | Medium (3–5 files) |
+
+**Acceptance criteria**
+
+- [x] Stage-only leaves item draft with file on disk and job `pending`
+- [x] Process-only matches Task 7 parse/report behaviour for same bytes
+- [x] Double process same job is safe (no duplicate catalogue rows or clear failed state)
+
+**Verification**
+
+- [x] `uv run pytest tests/ingest/test_upload_service.py` (updated)
+- [x] `uv run pytest`
+
+**Files likely touched:** `services/ingest/service.py`, tests
+
+---
+
+### Task 10: `services/admin` scaffold + shared upload volume
+
+**Description:** FastAPI app under `services/admin` (workspace stub + health). Docker Compose: `admin` on :8000, `ingest` on :8001, shared `upload-data` volume for `UPLOAD_ROOT`, both depend on migration. Config: `INGEST_BASE_URL`, `INGEST_INTERNAL_TOKEN`, `DATABASE_URL`, upload limits.
+
+| | |
+|---|---|
+| **Dependencies** | Task 1, Task 8 |
+| **Scope** | Medium (3–5 files) |
+
+**Acceptance criteria**
+
+- [x] `docker compose up --build` starts postgres, migration, admin, ingest
+- [x] Both services see same upload directory path
+- [x] Membership 404 pattern available to admin routes (`X-User-Id` stub until real auth)
+
+**Verification**
+
+- [x] `docker compose up --build` smoke
+- [x] `uv run pytest` (admin health / workspace test if present)
+
+**Files likely touched:** `services/admin/**`, `services/ingest/app.py` or `http.py` shell, `docker-compose.yml`, `pkg/config`
+
+---
+
+### Task 11: Admin upload — store, job row, trigger ingest
+
+**Description:** `POST /knowledge/businesses/{id}/upload` on **admin**: multipart CSV, membership check, call **`stage_catalogue_upload`**, then HTTP `POST {INGEST_BASE_URL}/internal/jobs/{job_id}/process` with internal auth header (no file in body). Return **202** + `knowledge_item_id` + `job_id`. On ingest unreachable, job stays `pending` or `failed` with error recorded (test both).
+
+| | |
+|---|---|
+| **Dependencies** | Tasks 9, 10 |
+| **Scope** | Medium (3–5 files) |
+
+**Acceptance criteria**
+
+- [x] Large catalogue upload stores CSV on disk; ingest trigger HTTP body is JSON only (no CSV bytes in the request)
+- [x] Member catalogue upload returns 202 and ingest job reaches succeeded with parse complete (happy path)
+- [x] Non-member catalogue upload returns 404
+
+**Verification**
+
+- [x] API test: admin TestClient + ingest TestClient (or compose integration)
+- [x] `uv run pytest`
+
+**Files likely touched:** `services/admin/knowledge/http.py`, `services/admin/knowledge/service.py`, `pkg/http` ingest client helper, tests
+
+---
+
+### Task 12: Ingest internal API — process job
+
+**Description:** `POST /internal/jobs/{job_id}/process` on **ingest**: validate internal token, claim job (`processing`), run **`process_ingest_job`**, return job status + parse summary. No membership check (trust job row tenant scope). Wrong/missing token → 401.
+
+| | |
+|---|---|
+| **Dependencies** | Tasks 9, 10 |
+| **Scope** | Small (1–2 files) |
+
+**Acceptance criteria**
+
+- [x] Valid token + pending job runs parse and returns 200 with summary
+- [x] Unknown job → 404; bad token → 401
+- [x] Re-post completed job → idempotent 200 or 409 per chosen contract (document in test)
+
+**Verification**
+
+- [x] `uv run pytest tests/ingest/test_process_job_http.py` (or equivalent)
+- [x] `uv run pytest`
+
+**Files likely touched:** `services/ingest/http.py`, `services/ingest/app.py`, tests
+
+---
+
+### Task 13: Admin knowledge read APIs
+
+**Description:** On **admin**, RAG_DESIGN §8 read routes: `GET /knowledge/items/{id}/parse-report`, `GET /knowledge/items/{id}/catalogue-items` (pagination), `GET /knowledge/businesses/{id}/items`. Membership on business-scoped routes; item routes verify item belongs to business member can access.
+
+| | |
+|---|---|
+| **Dependencies** | Task 11 |
+| **Scope** | Medium (3–5 files) |
+
+**Acceptance criteria**
+
+- [x] All four read endpoints + upload (Task 11) match expected status codes
+- [x] Non-member gets 404 on business-scoped routes
+
+**Verification**
+
+- [x] API tests via TestClient + Postgres
+- [x] `uv run pytest`
+
+**Files likely touched:** `services/admin/knowledge/http.py`, tests
+
+---
+
+### Checkpoint: Admin ↔ Ingest (after Tasks 8–13)
+
+- [x] Upload sample CSV via **admin** → parse report via admin → catalogue-items lists data
+- [x] CSV never sent admin→ingest in request body
+- [x] Tests pass
 - [ ] Human review before indexing
+
+**Manual verification (local admin + Docker backing services)**
+
+Typical setup: `docker compose up -d` for Postgres (and migrate) + **ingest** on `:8001`; stop the compose **admin** container; run admin in a visible terminal with `uv run python -m services.admin.main` on `:8000` (see `AGENTS.md` / `.env.example` for `DATABASE_URL`, `INGEST_BASE_URL`, `INGEST_INTERNAL_TOKEN`).
+
+| Expect | Notes |
+|--------|--------|
+| **Pass** | `GET http://127.0.0.1:8000/health` → ok; OpenAPI at `/docs`; knowledge **read** routes (`GET …/businesses/{id}/items`, `GET …/items/{id}/parse-report`, `GET …/items/{id}/catalogue-items`) against Docker Postgres when data already exists; admin logs visible in the PowerShell window. |
+| **Pass (upload E2E)** | With compose bind-mount `./uploads:/uploads` on **ingest** (and compose **admin**), a host-run admin with `UPLOAD_ROOT=uploads` stages CSV under the repo `uploads/` tree; ingest reads the same `storage_ref` at `/uploads/…` inside the container. |
+| **Open assumption** | Reviewer may believe the full CSV upload flow already works on their machine; treat that as **unconfirmed** until demonstrated during this human review (confirm or correct before Task 14 indexing work). |
+
+**Catalogue CSV write semantics (decided)**
+
+- **Upsert only:** each upload parse **creates or updates** `catalogue_item` rows matched by `(business_id, knowledge_item_id, external_item_id)` via `KnowledgeRepository.insert_catalogue_items` (`ON CONFLICT` update). Rows **not** present in the CSV are **not** deleted.
+- **Removal is out of band:** dropping a line from a later CSV does **not** remove the DB row. Manual removal: `DELETE /knowledge/businesses/{business_id}/catalogue-items/{catalogue_item_id}` (catalogue row only; parent `knowledge_item` unchanged). Broader withdraw/deindex semantics remain for later tasks.
 
 ---
 
 ## Phase: Index
 
-### Task 9: Mark-ready — materialize chunks + FTS index
+### Task 14: Mark-ready — materialize chunks + FTS index
 
 **Description:** Transaction: supersede prior ready lineage per RAG_DESIGN §4.4; one chunk per `catalogue_item`; set item ready; `knowledge_event`; RAG-011 update semantics on re-upload + mark-ready.
 
@@ -268,13 +414,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 10: Withdraw — deindex + audit
+### Task 15: Withdraw — deindex + audit
 
 **Description:** Remove chunks for item; status withdrawn; audit event; catalogue rows retained per spec.
 
 | | |
 |---|---|
-| **Dependencies** | Task 9 |
+| **Dependencies** | Task 14 |
 | **Scope** | Small (1–2 files) |
 
 **Acceptance criteria**
@@ -293,13 +439,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ## Phase: Search & RAG
 
-### Task 11: Retrieval package (`pkg/retrieval`)
+### Task 16: Retrieval package (`pkg/retrieval`)
 
 **Description:** FTS query: tokenise question, `business_id` filter, ready-only join, language tags (customer + fallback + default `en`), optional `category`/`item_type` filters, `ts_rank` ordering; zero-hit optional top-N fallback for LLM limit path.
 
 | | |
 |---|---|
-| **Dependencies** | Task 9 |
+| **Dependencies** | Task 14 |
 | **Scope** | Medium (3–5 files) |
 
 **Acceptance criteria**
@@ -316,7 +462,7 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Checkpoint: Search (after Tasks 9–11)
+### Checkpoint: Search (after Tasks 14–16)
 
 - [ ] Mark-ready fixture data returns ranked chunks for product name query
 - [ ] Withdraw clears results
@@ -324,13 +470,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 12: RAG core — prompt, validation, conflict heuristic
+### Task 17: RAG core — prompt, validation, conflict heuristic
 
 **Description:** Assemble evidence blocks; system rules per RAG_DESIGN §7.3; post-LLM citation ⊆ retrieval (else `limit`); pre-LLM price conflict → `handoff` (RAG-006); injectable stub `complete_json` for tests.
 
 | | |
 |---|---|
-| **Dependencies** | Task 11 |
+| **Dependencies** | Task 16 |
 | **Scope** | Medium (3–5 files) |
 
 **Acceptance criteria**
@@ -346,13 +492,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 13: LLM providers (OpenAI + Gemini switch)
+### Task 18: LLM providers (OpenAI + Gemini switch)
 
 **Description:** `pkg/rag/providers.py`: env-based `RAG_LLM_PROVIDER`, JSON mode, errors mapped to `AppError`; opt-in integration tests marked `integration`.
 
 | | |
 |---|---|
-| **Dependencies** | Task 12 |
+| **Dependencies** | Task 17 |
 | **Scope** | Medium (3–5 files) — **ask first** before new dependencies |
 
 **Acceptance criteria**
@@ -369,13 +515,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 14: `POST /rag/businesses/{id}/answer`
+### Task 19: `POST /rag/businesses/{id}/answer`
 
 **Description:** Membership check, call retrieval + pipeline + provider; return JSON outcome; log tenant/id/outcome not full PII.
 
 | | |
 |---|---|
-| **Dependencies** | Tasks 12, 13 |
+| **Dependencies** | Tasks 17, 18 |
 | **Scope** | Small (1–2 files) |
 
 **Acceptance criteria**
@@ -394,13 +540,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ## Phase: Hardening
 
-### Task 15: Cross-tenant & lifecycle integration tests
+### Task 20: Cross-tenant & lifecycle integration tests
 
-**Description:** End-to-end tests: two businesses, upload/mark-ready/answer isolation; prompt-injection row in CSV (RAG-007) with stub LLM asserting outcome class; full HTTP flow.
+**Description:** End-to-end tests: two businesses, upload/mark-ready/answer isolation; prompt-injection row in CSV (RAG-007) with stub LLM asserting outcome class; full HTTP flow via **admin** upload.
 
 | | |
 |---|---|
-| **Dependencies** | Tasks 8, 10, 14 |
+| **Dependencies** | Tasks 13, 15, 19 |
 | **Scope** | Medium (3–5 files) |
 
 **Acceptance criteria**
@@ -416,13 +562,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 16: Fixture CSV, golden eval YAML, eval runner
+### Task 21: Fixture CSV, golden eval YAML, eval runner
 
 **Description:** Add `artifacts/fixtures/catalogue_sample.csv`; Ranganath-authored `artifacts/eval/rag_golden.yaml` (10–30 cases); `scripts/eval_rag.py` loading dataset against running API or in-process app (outcome class + keyword citations).
 
 | | |
 |---|---|
-| **Dependencies** | Task 14 |
+| **Dependencies** | Task 19 |
 | **Scope** | Medium (3–5 files) |
 
 **Acceptance criteria**
@@ -439,13 +585,13 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Task 17: E2E checkpoint & README touch-up
+### Task 22: E2E checkpoint & README touch-up
 
-**Description:** Document happy path in README: compose up, migrate, upload CSV, mark-ready, curl answer. Confirm SPEC success criteria checklist.
+**Description:** Document happy path in README: compose up, migrate, upload CSV via admin, mark-ready, curl answer. Confirm SPEC success criteria checklist.
 
 | | |
 |---|---|
-| **Dependencies** | Task 16 |
+| **Dependencies** | Task 21 |
 | **Scope** | Small (1 file) |
 
 **Acceptance criteria**
@@ -462,7 +608,7 @@ A task is complete when its acceptance criteria are met **and** the standing def
 
 ---
 
-### Checkpoint: RAG vertical complete (after Tasks 15–17)
+### Checkpoint: RAG vertical complete (after Tasks 20–22)
 
 - [ ] All RAG-001–RAG-012 mapped to tests or eval (budget handoff explicitly out of scope)
 - [ ] `docker compose up --build` + full CSV → answer flow works

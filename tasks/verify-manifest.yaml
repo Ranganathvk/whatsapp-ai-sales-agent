@@ -1,0 +1,107 @@
+# Explicit acceptance-criterion → test name bindings for tasks/verify Layer 1.
+# Each task lists one entry per acceptance bullet (same order as tasks/todo.md).
+# `any_of`: pass if any collected test_* name contains one of these substrings.
+
+tasks:
+  "1":
+    - any_of:
+        - docker_compose_defines_postgres_migration_admin_and_ingest
+        - docker_compose_up_build_starts_postgres_migration_admin_and_ingest
+    - any_of:
+        - normalize_catalogue_item_type
+        - header_mismatch_reports_missing_columns
+        - migration_revision_chain_includes_0001
+    - any_of:
+        - workspace_route_returns_404_for_non_member
+        - upload_rejects_non_member
+        - stage_rejects_non_member
+
+  "2":
+    - any_of:
+        - downgrade_and_upgrade_again
+        - upgrade_creates_schema_and_can_be_rerun
+    - any_of:
+        - upgrade_creates_schema_and_can_be_rerun
+        - downgrade_and_upgrade_again
+        - migration_revision_chain_includes_0001_through_0004
+    - any_of:
+        - migration_revision_chain_includes_0001_through_0004
+        - chunk_text_is_searchable
+
+  "3":
+    - any_of:
+        - rag_answer_response_citations_carry_source_url
+        - llm_structured_answer_accepts_valid_json_shape
+        - rag_answer_request_requires_question
+    - any_of:
+        - normalize_catalogue_item_type
+        - catalogue_item_row_parses_csv_item_type
+
+  "4":
+    - any_of:
+        - bad_item_type_skipped_and_reported
+        - parse_catalogue_partial_success
+    - any_of:
+        - missing_item_id_skipped
+        - duplicate_external_item_id
+    - any_of:
+        - header_mismatch
+        - bad_item_type_skipped
+        - duplicate_external_item_id
+        - emoji_and_hashtag_stripped
+        - oversized_description_splits
+
+  "5":
+    - any_of:
+        - store_upload_bytes_writes_under_root_with_uuid_dir
+        - store_upload_uses_distinct_dirs_per_call
+    - any_of:
+        - content_sha256_is_deterministic
+
+  "6":
+    - any_of:
+        - catalogue_list_scoped_by_business
+        - catalogue_insert_list_and_pagination
+    - any_of:
+        - chunk_delete_does_not_touch_other_tenant
+
+  "7":
+    - any_of:
+        - upload_creates_item_source_rows_and_parse_report
+        - stage_then_process_matches_upload_parse_report
+    - any_of:
+        - upload_creates_item_source_rows_and_parse_report
+        - stage_then_process_matches_upload_parse_report
+
+  "8":
+    - any_of:
+        - downgrade_and_upgrade_again
+        - migration_revision_chain_includes_0001_through_0004
+    - any_of:
+        - insert_pending_job
+        - claim_after_terminal_states_is_safe
+
+  "9":
+    - any_of:
+        - stage_leaves_draft_pending_job_and_no_catalogue_rows
+    - any_of:
+        - stage_then_process_matches_upload_parse_report
+    - any_of:
+        - process_succeeded_job_twice_does_not_duplicate_catalogue_rows
+
+  "10":
+    - any_of:
+        - docker_compose_defines_postgres_migration_admin_and_ingest
+        - docker_compose_up_build_starts_postgres_migration_admin_and_ingest
+    - any_of:
+        - compose_admin_and_ingest_mount_same_upload_volume_with_matching_upload_root
+    - any_of:
+        - workspace_route_returns_404_for_non_member_x_user_id
+
+  "11":
+    - any_of:
+        - ingest_trigger_request_has_no_csv_body_for_large_upload
+    - any_of:
+        - member_upload_returns_202_and_ingest_reaches_succeeded_job
+    - any_of:
+        - non_member_upload_returns_404

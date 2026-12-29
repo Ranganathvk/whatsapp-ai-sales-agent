@@ -23,7 +23,7 @@ from pkg.db import create_db_engine, create_session_factory
 from services.migration.main import ADVISORY_LOCK_KEY, main
 
 _VERSIONS_DIR = Path(__file__).resolve().parents[1] / "services" / "migration" / "versions"
-_EXPECTED_REVISION_CHAIN = ("0001", "0002", "0003")
+_EXPECTED_REVISION_CHAIN = ("0001", "0002", "0003", "0004")
 
 
 def _load_revision_metadata(path: Path) -> tuple[str, str | None]:
@@ -35,8 +35,8 @@ def _load_revision_metadata(path: Path) -> tuple[str, str | None]:
     return module.revision, down
 
 
-def test_migration_revision_chain_includes_0001_through_0003() -> None:
-    """RAG 0003 cannot ship without workspace 0001 and knowledge 0002 on disk."""
+def test_migration_revision_chain_includes_0001_through_0004() -> None:
+    """Revision chain must include workspace, knowledge, catalogue RAG, and ingest_job."""
     by_revision: dict[str, Path] = {}
     for revision in _EXPECTED_REVISION_CHAIN:
         matches = list(_VERSIONS_DIR.glob(f"{revision}_*.py"))
@@ -61,6 +61,7 @@ TABLES = {
     "knowledge_source",
     "knowledge_event",
     "catalogue_item",
+    "ingest_job",
 }
 
 
@@ -120,7 +121,7 @@ def _insert_business(connection) -> str:
 def test_upgrade_creates_schema_and_can_be_rerun(engine: Engine) -> None:
     assert main(["upgrade"]) == 0
     assert TABLES <= set(inspect(engine).get_table_names())
-    assert _revision(engine) == "0003"
+    assert _revision(engine) == "0004"
     assert main(["upgrade"]) == 0
     assert main(["current"]) == 0
 

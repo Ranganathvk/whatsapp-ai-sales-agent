@@ -63,3 +63,14 @@ def store_upload_bytes(
         original_name=filename,
         size_bytes=len(data),
     )
+
+
+def read_upload_bytes(root: Path, storage_ref: str) -> bytes:
+    """Load bytes previously written under ``root`` via ``storage_ref``."""
+    parts = Path(storage_ref).parts
+    if not parts or ".." in parts:
+        raise ValueError("invalid storage_ref")
+    path = resolve_under_upload_root(root, *parts)
+    if not path.is_file():
+        raise FileNotFoundError(storage_ref)
+    return path.read_bytes()

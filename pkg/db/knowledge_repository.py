@@ -15,6 +15,11 @@ from pkg.models.knowledge import (
     CatalogueItemResponse,
     CatalogueItemRow,
     CatalogueItemType,
+    ExtractionStatus,
+    ItemKind,
+    ItemStatus,
+    KnowledgeItemResponse,
+    ParseReport,
 )
 
 _INSERT_CATALOGUE = text(
@@ -28,6 +33,18 @@ _INSERT_CATALOGUE = text(
         :category, :price_or_fee, :size_or_duration, :target_audience,
         :description, :key_details, :source_url
     )
+    ON CONFLICT ON CONSTRAINT uq_catalogue_item_external_per_upload
+    DO UPDATE SET
+        item_type = EXCLUDED.item_type,
+        name = EXCLUDED.name,
+        category = EXCLUDED.category,
+        price_or_fee = EXCLUDED.price_or_fee,
+        size_or_duration = EXCLUDED.size_or_duration,
+        target_audience = EXCLUDED.target_audience,
+        description = EXCLUDED.description,
+        key_details = EXCLUDED.key_details,
+        source_url = EXCLUDED.source_url
+    RETURNING id
     """
 )
 
@@ -35,6 +52,13 @@ _DELETE_CATALOGUE_FOR_UPLOAD = text(
     """
     DELETE FROM catalogue_item
     WHERE business_id = :business_id AND knowledge_item_id = :knowledge_item_id
+    """
+)
+
+_DELETE_CATALOGUE_BY_ID = text(
+    """
+    DELETE FROM catalogue_item
+    WHERE business_id = :business_id AND id = :catalogue_item_id
     """
 )
 
@@ -54,6 +78,26 @@ _LIST_CATALOGUE = text(
     FROM catalogue_item
     WHERE business_id = :business_id AND knowledge_item_id = :knowledge_item_id
     ORDER BY external_item_id
+    LIMIT :limit OFFSET :offset
+    """
+)
+
+_COUNT_CATALOGUE_BY_BUSINESS = text(
+    """
+    SELECT count(*) FROM catalogue_item
+    WHERE business_id = :business_id
+    """
+)
+
+_LIST_CATALOGUE_BY_BUSINESS = text(
+    """
+    SELECT
+        id, knowledge_item_id, external_item_id, item_type, name, category,
+        price_or_fee, size_or_duration, target_audience, description,
+        key_details, source_url
+    FROM catalogue_item
+    WHERE business_id = :business_id
+    ORDER BY knowledge_item_id, external_item_id
     LIMIT :limit OFFSET :offset
     """
 )
@@ -111,6 +155,46 @@ _UPDATE_EXTRACTION_STATUS = text(
     """
 )
 
+_GET_KNOWLEDGE_ITEM = text(
+    """
+    SELECT
+        id, business_id, kind, title, language_tag, status,
+        extraction_status, extracted_text
+    FROM knowledge_item
+    WHERE id = :knowledge_item_id
+    """
+)
+
+_COUNT_KNOWLEDGE_ITEMS = text(
+    """
+    SELECT count(*) FROM knowledge_item
+    WHERE business_id = :business_id
+    """
+)
+
+_LIST_KNOWLEDGE_ITEMS = text(
+    """
+    SELECT
+        id, business_id, kind, title, language_tag, status,
+        extraction_status, extracted_text
+    FROM knowledge_item
+    WHERE business_id = :business_id
+    ORDER BY created_at DESC
+    LIMIT :limit OFFSET :offset
+    """
+)
+
+_LATEST_PARSE_EVENT = text(
+    """
+    SELECT detail FROM knowledge_event
+    WHERE business_id = :business_id
+      AND knowledge_item_id = :knowledge_item_id
+      AND event_type IN ('parse_ok', 'parse_failed')
+    ORDER BY created_at DESC
+    LIMIT 1
+    """
+)
+
 _INSERT_CHUNK = text(
     """
     INSERT INTO knowledge_chunk (
@@ -134,11 +218,84 @@ class ChunkWrite:
     external_item_id: str | None = None
 
 
+def _row_to_knowledge_item_response(row) -> KnowledgeItemResponse:
+    extraction_raw = row["extraction_status"]
+    return KnowledgeItemResponse(
+        id=str(row["id"]),
+        business_id=str(row["business_id"]),
+        kind=ItemKind(row["kind"]),
+        title=row["title"],
+        language_tag=row["language_tag"],
+        status=ItemStatus(row["status"]),
+        extracted_text=row["extracted_text"],
+        extraction_status=ExtractionStatus(extraction_raw) if extraction_raw else None,
+    )
+
+
+def _catalogue_rows_to_responses(rows) -> list[CatalogueItemResponse]:
+    return [
+        CatalogueItemResponse(
+            id=str(row["id"]),
+            knowledge_item_id=str(row["knowledge_item_id"]),
+            external_item_id=row["external_item_id"],
+            item_type=CatalogueItemType(row["item_type"]),
+            name=row["name"],
+            category=row["category"],
+            price_or_fee=row["price_or_fee"],
+            size_or_duration=row["size_or_duration"],
+            target_audience=row["target_audience"],
+            description=row["description"],
+            key_details=row["key_details"],
+            source_url=row["source_url"],
+        )
+        for row in rows
+    ]
+
+
 class KnowledgeRepository:
     """Tenant-scoped SQL for catalogue ingest and chunk indexing."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def get_knowledge_item(self, knowledge_item_id: uuid.UUID) -> KnowledgeItemResponse | None:
+        row = self._session.execute(
+            _GET_KNOWLEDGE_ITEM,
+            {"knowledge_item_id": knowledge_item_id},
+        ).mappings().first()
+        if row is None:
+            return None
+        return _row_to_knowledge_item_response(row)
+
+    def list_knowledge_items(
+        self,
+        business_id: uuid.UUID,
+        *,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[KnowledgeItemResponse], int]:
+        total = self._session.scalar(
+            _COUNT_KNOWLEDGE_ITEMS,
+            {"business_id": business_id},
+        )
+        assert total is not None
+        rows = self._session.execute(
+            _LIST_KNOWLEDGE_ITEMS,
+            {"business_id": business_id, "limit": limit, "offset": offset},
+        ).mappings()
+        items = [_row_to_knowledge_item_response(row) for row in rows]
+        return items, int(total)
+
+    def get_latest_parse_report(
+        self, business_id: uuid.UUID, knowledge_item_id: uuid.UUID
+    ) -> ParseReport | None:
+        detail = self._session.scalar(
+            _LATEST_PARSE_EVENT,
+            {"business_id": business_id, "knowledge_item_id": knowledge_item_id},
+        )
+        if detail is None:
+            return None
+        return ParseReport.model_validate(detail)
 
     def create_catalogue_upload(
         self,
@@ -205,11 +362,10 @@ class KnowledgeRepository:
     ) -> list[uuid.UUID]:
         ids: list[uuid.UUID] = []
         for row in rows:
-            row_id = uuid.uuid4()
-            self._session.execute(
+            row_id = self._session.scalar(
                 _INSERT_CATALOGUE,
                 {
-                    "id": row_id,
+                    "id": uuid.uuid4(),
                     "business_id": business_id,
                     "knowledge_item_id": knowledge_item_id,
                     "external_item_id": row.external_item_id,
@@ -224,6 +380,7 @@ class KnowledgeRepository:
                     "source_url": row.source_url,
                 },
             )
+            assert row_id is not None
             ids.append(row_id)
         return ids
 
@@ -235,6 +392,16 @@ class KnowledgeRepository:
             {"business_id": business_id, "knowledge_item_id": knowledge_item_id},
         )
         return result.rowcount or 0
+
+    def delete_catalogue_item(
+        self, business_id: uuid.UUID, catalogue_item_id: uuid.UUID
+    ) -> bool:
+        """Delete one catalogue row; does not touch ``knowledge_item``."""
+        result = self._session.execute(
+            _DELETE_CATALOGUE_BY_ID,
+            {"business_id": business_id, "catalogue_item_id": catalogue_item_id},
+        )
+        return (result.rowcount or 0) > 0
 
     def list_catalogue_items(
         self,
@@ -258,24 +425,27 @@ class KnowledgeRepository:
                 "offset": offset,
             },
         ).mappings()
-        items = [
-            CatalogueItemResponse(
-                id=str(row["id"]),
-                knowledge_item_id=str(row["knowledge_item_id"]),
-                external_item_id=row["external_item_id"],
-                item_type=CatalogueItemType(row["item_type"]),
-                name=row["name"],
-                category=row["category"],
-                price_or_fee=row["price_or_fee"],
-                size_or_duration=row["size_or_duration"],
-                target_audience=row["target_audience"],
-                description=row["description"],
-                key_details=row["key_details"],
-                source_url=row["source_url"],
+        return _catalogue_rows_to_responses(rows), int(total)
+
+    def list_catalogue_items_for_business(
+        self,
+        business_id: uuid.UUID,
+        *,
+        knowledge_item_id: uuid.UUID | None = None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[CatalogueItemResponse], int]:
+        if knowledge_item_id is not None:
+            return self.list_catalogue_items(
+                business_id, knowledge_item_id, limit=limit, offset=offset
             )
-            for row in rows
-        ]
-        return items, int(total)
+        total = self._session.scalar(_COUNT_CATALOGUE_BY_BUSINESS, {"business_id": business_id})
+        assert total is not None
+        rows = self._session.execute(
+            _LIST_CATALOGUE_BY_BUSINESS,
+            {"business_id": business_id, "limit": limit, "offset": offset},
+        ).mappings()
+        return _catalogue_rows_to_responses(rows), int(total)
 
     def append_event(
         self,

@@ -138,6 +138,37 @@ def test_catalogue_list_scoped_by_business(engine: Engine) -> None:
         assert items == []
 
 
+def test_catalogue_insert_upserts_same_external_item_id_without_duplicating(
+    engine: Engine,
+) -> None:
+    factory = create_session_factory(engine)
+    with engine.begin() as connection:
+        business_id = _insert_business(connection)
+        item_id = _insert_draft_item(connection, business_id)
+
+    first = _sample_row("ABH-001")
+    updated = CatalogueItemRow(
+        external_item_id="ABH-001",
+        item_type=CatalogueItemType.PRODUCT,
+        name="Serum v2",
+        category="Skincare",
+        price_or_fee="899",
+        description="Revised description",
+    )
+    with factory.begin() as session:
+        repo = KnowledgeRepository(session)
+        ids_first = repo.insert_catalogue_items(business_id, item_id, [first])
+        ids_second = repo.insert_catalogue_items(business_id, item_id, [updated])
+
+    assert ids_first[0] == ids_second[0]
+    with factory.begin() as session:
+        repo = KnowledgeRepository(session)
+        items, total = repo.list_catalogue_items(business_id, item_id, limit=10, offset=0)
+    assert total == 1
+    assert items[0].name == "Serum v2"
+    assert items[0].price_or_fee == "899"
+
+
 def test_replace_catalogue_rows_for_upload(engine: Engine) -> None:
     factory = create_session_factory(engine)
     with engine.begin() as connection:
@@ -281,3 +312,31 @@ def test_chunk_delete_does_not_touch_other_tenant(engine: Engine) -> None:
             {"b": business_b},
         )
     assert left == 1
+
+
+def test_knowledge_item_list_and_latest_parse_report(engine: Engine) -> None:
+    from pkg.models.knowledge import ParseReport
+
+    factory = create_session_factory(engine)
+    with engine.begin() as connection:
+        business_id = _insert_business(connection)
+        item_id = _insert_draft_item(connection, business_id)
+
+    report = ParseReport(rows_total=2, rows_ok=1, rows_skipped=1)
+    with factory.begin() as session:
+        repo = KnowledgeRepository(session)
+        repo.append_event(
+            business_id,
+            item_id,
+            "parse_ok",
+            "actor-1",
+            report.model_dump(mode="json"),
+        )
+        fetched = repo.get_latest_parse_report(business_id, item_id)
+        assert fetched == report
+        item = repo.get_knowledge_item(item_id)
+        assert item is not None
+        assert item.business_id == str(business_id)
+        items, total = repo.list_knowledge_items(business_id, limit=10, offset=0)
+        assert total == 1
+        assert items[0].id == str(item_id)

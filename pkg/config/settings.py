@@ -46,3 +46,37 @@ class UploadSettings(BaseSettings):
 
     upload_root: Path = Field(default=Path("uploads"))
     upload_max_bytes: int = Field(default=_DEFAULT_UPLOAD_MAX_BYTES, ge=1)
+
+
+class AdminSettings(DatabaseSettings, UploadSettings):
+    """Admin API: Postgres, uploads, and ingest worker callback settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    ingest_base_url: str = Field(
+        default="http://127.0.0.1:8001",
+        description="Base URL for the ingest HTTP service (no trailing slash).",
+    )
+    ingest_internal_token: SecretStr = Field(
+        default=SecretStr("dev-ingest-token"),
+        description="Shared secret for admin → ingest internal calls.",
+    )
+
+
+class IngestHttpSettings(DatabaseSettings, UploadSettings):
+    """Ingest HTTP shell: Postgres, shared upload root, internal auth token."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    ingest_internal_token: SecretStr = Field(
+        default=SecretStr("dev-ingest-token"),
+        description="Expected value for internal service auth (Task 12).",
+    )

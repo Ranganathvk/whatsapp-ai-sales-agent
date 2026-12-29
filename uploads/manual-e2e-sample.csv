@@ -1,0 +1,3 @@
+item_id,item_type,name,category,price_or_fee,size_or_duration,target_audience,description,key_details,source_url
+E2E-001,Product,Brightening Serum,Skincare,799 INR,30 ml bottle,All skin types,Daily vitamin C serum for even tone.,Apply AM; SPF after use.,https://example.com/catalog/e2e-001
+E2E-002,Service,Express Facial,Spa treatments,1299 INR,60 minutes,Adults,Deep cleanse and hydration facial.,Includes steam and mask.,https://example.com/catalog/e2e-002
