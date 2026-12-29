@@ -59,10 +59,14 @@ docker-compose.yml        local Postgres (port 5433), migration, and admin
 ## Rules
 
 - **Scope:** work on one backlog task at a time and build only what it asks for. The order is in `artifacts/BACKLOG.md`. Ask before going beyond the task.
+- **Design patterns:** Before writing code for a feature, read `docs/RAG_DESIGN.md` and implement the pattern it specifies for that feature—do not substitute another pattern; if the doc is silent on which pattern applies, ask the user instead of guessing.
 - **Tenant isolation:** every business-scoped route checks membership first. A non-member gets the same 404 as for a business or item that does not exist.
 - **Migrations:** never edit one that has been applied to a shared environment. Add a new one.
 - **Secrets:** keep them in environment variables or `.env`, never in git.
 - **Tests:** every behaviour change needs a test. Admin API tests need `TEST_DATABASE_URL`.
+- **Acceptance criteria ↔ tests:** For the active task in `tasks/todo.md`, every acceptance criterion must map to at least one `test_*` whose name states that behavior in plain language (e.g. `test_non_member_upload_returns_404`). Vague names like `test_upload_works` do not satisfy a criterion. Before marking the task done or shipping, run `uv run python tasks/verify --task <n>` (or `./tasks/verify.sh --task <n>`) from the repo root; it runs four verification layers and exits non-zero if any fail. Layer 1 reads explicit criterion-to-test bindings from `tasks/verify-manifest.yaml` when present (fallback: keyword matcher on test names). If the script is missing, fall back to `uv run pytest --collect-only` and match names to criteria manually. Do not ship until verification passes.
+- **Test file descriptions:** Start every test module with a one- or two-sentence module docstring in plain English that states what behaviors the file verifies, so a reader can understand purpose from the description alone without opening test bodies.
+- **Ponytail:** On implementation and refactor work, follow the ponytail skill (`skills/ponytail/SKILL.md`, mirrored at `.agents/skills/ponytail/SKILL.md` for Cursor): smallest complete change, grep for existing helpers before duplicating behavior, finish callers and tests. Cursor loads `.cursor/rules/ponytail.mdc` (`alwaysApply: true`). User may say `stop ponytail` or `normal mode` to suspend for the session.
 
 ## Commands
 

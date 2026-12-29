@@ -1,0 +1,1 @@
+"""Admin API service (workspace, knowledge, RAG routes)."""

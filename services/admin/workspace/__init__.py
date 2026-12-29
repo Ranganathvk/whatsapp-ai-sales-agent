@@ -1,0 +1,1 @@
+"""Workspace domain (business membership gates)."""

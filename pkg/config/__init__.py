@@ -1,3 +1,13 @@
-from pkg.config.settings import DatabaseSettings, UploadSettings
+from pkg.config.settings import (
+    AdminSettings,
+    DatabaseSettings,
+    IngestHttpSettings,
+    UploadSettings,
+)
 
-__all__ = ["DatabaseSettings", "UploadSettings"]
+__all__ = [
+    "AdminSettings",
+    "DatabaseSettings",
+    "IngestHttpSettings",
+    "UploadSettings",
+]

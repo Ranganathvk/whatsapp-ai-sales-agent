@@ -70,6 +70,7 @@ def clean_description(text: str | None) -> str | None:
 
 
 def _map_headers(raw_fieldnames: list[str] | None) -> tuple[dict[str, str], list[str]]:
+    """Build canonical→file header map; columns outside ``CANONICAL_COLUMNS`` are ignored."""
     if not raw_fieldnames:
         return {}, list(CANONICAL_COLUMNS)
     by_canonical: dict[str, str] = {}
@@ -97,8 +98,13 @@ def parse_catalogue_csv(
     *,
     preview_limit: int = 5,
 ) -> ParseCatalogueResult:
-    """Parse CSV bytes; skip invalid data rows and aggregate a parse report (RAG-010)."""
+    """Parse CSV bytes; skip invalid data rows and aggregate a parse report (RAG-010).
+
+    Files may include extra header columns or trailing row values; only
+    ``CANONICAL_COLUMNS`` are mapped into ``CatalogueItemRow`` (extras are ignored).
+    """
     text = data.decode("utf-8-sig") if isinstance(data, bytes) else data
+    # csv discards row values past the header width when restkey is unset.
     reader = csv.DictReader(io.StringIO(text, newline=""))
     header_map, missing = _map_headers(reader.fieldnames)
 
@@ -124,7 +130,7 @@ def parse_catalogue_csv(
 
     for row_number, record in enumerate(reader, start=2):
         rows_total += 1
-        cells = _row_dict(record, header_map)
+        cells = _row_dict(record, header_map)  # unknown record keys / extra columns skipped
         external_id = _empty_to_none(cells.get("item_id"))
         if external_id is None:
             errors.append(

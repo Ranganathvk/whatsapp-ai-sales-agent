@@ -24,6 +24,13 @@ class ExtractionStatus(StrEnum):
     FAILED = "failed"
 
 
+class IngestJobStatus(StrEnum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
 class CatalogueItemType(StrEnum):
     PRODUCT = "product"
     SERVICE = "service"
@@ -109,3 +116,23 @@ class CatalogueItemsPage(BaseModel):
     total: int = Field(ge=0)
     limit: int = Field(ge=1)
     offset: int = Field(ge=0)
+
+
+class KnowledgeItemsPage(BaseModel):
+    items: list[KnowledgeItemResponse]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)
+
+
+class ProcessIngestJobResponse(BaseModel):
+    job_id: str
+    knowledge_item_id: str
+    status: IngestJobStatus
+    idempotent: bool = False
+    parse_report: ParseReport
+
+
+class CatalogueUploadAcceptedResponse(BaseModel):
+    knowledge_item_id: str
+    job_id: str

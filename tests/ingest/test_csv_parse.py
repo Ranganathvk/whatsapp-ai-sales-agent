@@ -70,6 +70,21 @@ def test_emoji_and_hashtag_stripped_from_description() -> None:
     assert clean_description(raw) == "Hello world"
 
 
+def test_extra_column_in_header_and_trailing_values_are_ignored() -> None:
+    header_with_extra = HEADER.rstrip("\n") + ",warehouse_notes\n"
+    csv_text = header_with_extra + (
+        "ABH-001,Product,Serum,Skincare,1499,30ml,All,Desc,Key,https://x.test,"
+        "should not affect parse,EXTRA_TAIL\n"
+    )
+    result = parse_catalogue_csv(csv_text)
+    assert result.report.rows_ok == 1
+    assert result.report.rows_skipped == 0
+    row = result.rows[0]
+    assert row.external_item_id == "ABH-001"
+    assert row.name == "Serum"
+    assert row.source_url == "https://x.test"
+
+
 def test_parse_trims_fields_and_normalises_item_type() -> None:
     csv_text = HEADER + " ABH-001 , Product , Serum ,Skincare,1499,,, plain ,,\n"
     result = parse_catalogue_csv(csv_text)
@@ -79,10 +94,12 @@ def test_parse_trims_fields_and_normalises_item_type() -> None:
     assert row.description == "plain"
 
 
-def test_ingest_service_has_no_db_or_llm_imports() -> None:
+def test_ingest_parse_modules_have_no_db_or_llm_imports() -> None:
+    """Task 4: parse/chunk stay pure (DB lives in pkg.db.knowledge_repository)."""
     ingest_dir = _REPO_ROOT / "services" / "ingest"
     forbidden = ("sqlalchemy", "psycopg", "openai", "google", "fastapi")
-    for path in ingest_dir.glob("*.py"):
+    for name in ("csv.py", "chunk_text.py"):
+        path = ingest_dir / name
         text = path.read_text(encoding="utf-8").lower()
-        for name in forbidden:
-            assert name not in text, f"{path.name} must not reference {name}"
+        for dep in forbidden:
+            assert dep not in text, f"{path.name} must not reference {dep}"

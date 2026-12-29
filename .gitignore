@@ -21,7 +21,15 @@ __pycache__/
 
 # Local data, logs and editor files
 data/
+# Staged CSV lives in repo; per-upload UUID dirs are runtime only
+uploads/*
+!uploads/manual-e2e-sample.csv
 *.log
 .DS_Store
 .idea/
 .vscode/
+.cursor/
+
+# Personal agent skills (local only)
+.agents/
+skills-lock.json

@@ -9,6 +9,9 @@ dependencies = [
   "psycopg[binary]>=3.2.3",
   "pydantic>=2.10.0",
   "pydantic-settings>=2.6.0",
+  "fastapi>=0.170.1",
+  "python-multipart>=0.0.20",
+  "uvicorn[standard]>=0.58.0",
 ]
 
 [project.optional-dependencies]
@@ -18,6 +21,7 @@ migration = [
 dev = [
   "alembic>=1.14.0",
   "pytest>=8.3.0",
+  "pyyaml>=6.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -29,3 +33,8 @@ include = ["pkg*", "services*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.4",
+]
