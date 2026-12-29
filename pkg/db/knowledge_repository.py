@@ -62,6 +62,13 @@ _DELETE_CATALOGUE_BY_ID = text(
     """
 )
 
+_DELETE_CHUNKS_BY_CATALOGUE_ITEM = text(
+    """
+    DELETE FROM knowledge_chunk
+    WHERE business_id = :business_id AND catalogue_item_id = :catalogue_item_id
+    """
+)
+
 _COUNT_CATALOGUE = text(
     """
     SELECT count(*) FROM catalogue_item
@@ -396,7 +403,11 @@ class KnowledgeRepository:
     def delete_catalogue_item(
         self, business_id: uuid.UUID, catalogue_item_id: uuid.UUID
     ) -> bool:
-        """Delete one catalogue row; does not touch ``knowledge_item``."""
+        """Delete one catalogue row and any search chunks tied to it."""
+        self._session.execute(
+            _DELETE_CHUNKS_BY_CATALOGUE_ITEM,
+            {"business_id": business_id, "catalogue_item_id": catalogue_item_id},
+        )
         result = self._session.execute(
             _DELETE_CATALOGUE_BY_ID,
             {"business_id": business_id, "catalogue_item_id": catalogue_item_id},

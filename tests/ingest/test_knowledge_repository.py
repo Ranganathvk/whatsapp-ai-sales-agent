@@ -284,6 +284,78 @@ def test_chunks_insert_delete_and_fts(engine: Engine) -> None:
     assert remaining == 0
 
 
+def test_delete_catalogue_item_removes_search_chunks_for_that_catalogue_row(
+    engine: Engine,
+) -> None:
+    """Manual catalogue delete must drop FTS chunks linked by catalogue_item_id."""
+    factory = create_session_factory(engine)
+    with engine.begin() as connection:
+        business_id = _insert_business(connection)
+        item_id = _insert_draft_item(connection, business_id)
+
+    with factory.begin() as session:
+        repo = KnowledgeRepository(session)
+        catalogue_ids = repo.insert_catalogue_items(
+            business_id, item_id, [_sample_row()]
+        )
+        catalogue_id = catalogue_ids[0]
+        repo.insert_chunks(
+            business_id,
+            item_id,
+            "en",
+            [
+                ChunkWrite(
+                    chunk_index=0,
+                    chunk_text="Brightening serum for daily use",
+                    catalogue_item_id=catalogue_id,
+                    category="Skincare",
+                    item_type=CatalogueItemType.PRODUCT,
+                    external_item_id="ABH-001",
+                )
+            ],
+        )
+
+    with engine.connect() as connection:
+        before = connection.scalar(
+            text(
+                "SELECT count(*) FROM knowledge_chunk "
+                "WHERE business_id = :b AND catalogue_item_id = :c"
+            ),
+            {"b": business_id, "c": catalogue_id},
+        )
+    assert before == 1
+
+    with factory.begin() as session:
+        repo = KnowledgeRepository(session)
+        assert repo.delete_catalogue_item(business_id, catalogue_id) is True
+
+    with engine.connect() as connection:
+        chunk_count = connection.scalar(
+            text(
+                "SELECT count(*) FROM knowledge_chunk "
+                "WHERE catalogue_item_id = :c"
+            ),
+            {"c": catalogue_id},
+        )
+        fts_count = connection.scalar(
+            text(
+                """
+                SELECT count(*) FROM knowledge_chunk
+                WHERE business_id = :b
+                  AND search_vector @@ to_tsquery('english', 'brightening')
+                """
+            ),
+            {"b": business_id},
+        )
+        catalogue_count = connection.scalar(
+            text("SELECT count(*) FROM catalogue_item WHERE id = :c"),
+            {"c": catalogue_id},
+        )
+    assert chunk_count == 0
+    assert fts_count == 0
+    assert catalogue_count == 0
+
+
 def test_chunk_delete_does_not_touch_other_tenant(engine: Engine) -> None:
     factory = create_session_factory(engine)
     with engine.begin() as connection:
